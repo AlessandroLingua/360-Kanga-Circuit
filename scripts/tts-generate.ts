@@ -1,12 +1,12 @@
 /**
  * Pre-records the voice guidance with Gemini TTS.
  *
- *   npx tsx scripts/tts-generate.ts --samples                 → one sentence in every candidate voice (public/voice/_samples)
+ *   npx tsx scripts/tts-generate.ts --samples                 → one sentence in every candidate voice (media/voice/_samples)
  *   npx tsx scripts/tts-generate.ts --lang=it --voice=Sulafat → records corpus-it.json with that voice (resumable)
  *       [--gender=female|male] [--limit=200] [--model=gemini-3.8-flash-tts]
  *
  * Needs GEMINI_API_KEY in .env.local (never shipped: no VITE_ prefix) and ffmpeg on PATH.
- * Output: public/voice/<lang>/<voice>/<id>.mp3 + index.json ({ text: id }) and public/voice/voices.json,
+ * Output: media/voice/<lang>/<voice>/<id>.mp3 + index.json ({ text: id }) and media/voice/voices.json,
  * which the app reads to offer the recorded voices. Already-recorded sentences are skipped, so the
  * script can be stopped and restarted at any time (e.g. when the free daily quota runs out).
  */
@@ -110,7 +110,7 @@ function toMp3(audio: Buffer, raw: boolean, out: string) {
 }
 
 function updateVoices(lang: string, voice: string, gender: string, count: number) {
-  const f = 'public/voice/voices.json';
+  const f = 'media/voice/voices.json';
   const all: Record<string, { voice: string; gender: string; count: number }[]> = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
   const list = (all[lang] ??= []).filter((v) => v.voice !== voice);
   list.push({ voice, gender, count });
@@ -127,9 +127,9 @@ const SAMPLE: Record<string, string> = {
 
 if (flag('samples')) {
   const lang = arg('lang') ?? 'it';
-  mkdirSync('public/voice/_samples', { recursive: true });
+  mkdirSync('media/voice/_samples', { recursive: true });
   for (const v of (arg('voices')?.split(',') ?? CANDIDATES)) {
-    const out = `public/voice/_samples/${lang}-${v}${MODEL.includes('lite') ? '-lite' : ''}.mp3`;
+    const out = `media/voice/_samples/${lang}-${v}${MODEL.includes('lite') ? '-lite' : ''}.mp3`;
     if (existsSync(out)) continue;
     const { wav, raw } = await tts(SAMPLE[lang] ?? SAMPLE.en, v);
     toMp3(wav, raw, out);
@@ -145,7 +145,7 @@ if (!lang || !voice) throw new Error('use --lang=it --voice=Name (or --samples)'
 const gender = arg('gender') ?? 'female';
 const limit = Number(arg('limit') ?? Infinity);
 const corpus: string[] = JSON.parse(readFileSync(`scripts/tts/corpus-${lang}.json`, 'utf8'));
-const dir = `public/voice/${lang}/${voice}`;
+const dir = `media/voice/${lang}/${voice}`;
 mkdirSync(dir, { recursive: true });
 const indexFile = `${dir}/index.json`;
 const index: Record<string, string> = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, 'utf8')) : {};
