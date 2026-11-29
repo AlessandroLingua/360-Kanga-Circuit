@@ -10,7 +10,9 @@ import { fill, useLang, useT } from '../i18n';
 import { STYLE_LABEL, pickRow } from '../i18n/labels';
 import { BOOST_LABEL, MIX_GROUP_LABEL, MIX_LABEL, PRACTICE_LABEL, THEME_LABEL } from '../i18n/practice';
 import { challengeProgress } from '../store/challenge';
-import { getState, periodStats, setState, useStore } from '../store/store';
+import { getState, periodStats, setState, useStore, type AppState } from '../store/store';
+import type { StrKey } from '../i18n/strings';
+import type { Lang } from '../engine/types';
 import { PracticeSettings, type SubSheet } from './PracticeSettings';
 import { BoostSheet, ThemeSheet } from './PracticeSheets';
 import { buildPractice, currentType, minutesOf, RANGE, selectPractice, setMinutes } from './practiceSession';
@@ -23,7 +25,6 @@ export function Practice({ onStart, openChallenge }: { onStart: (s: Session) => 
   const lang = useLang();
   const state = useStore((s) => s);
   const type = currentType(state);
-  const { mixId } = state.practice;
   const [sheet, setSheet] = useState<Sheet>(null);
   const [sub, setSub] = useState<null | SubSheet>(null);
   const minutes = minutesOf(state, type);
@@ -31,25 +32,7 @@ export function Practice({ onStart, openChallenge }: { onStart: (s: Session) => 
   const ch = state.challenge.active;
   const prog = ch ? challengeProgress(ch, state.history) : null;
 
-  // second selector: the Mix for workouts, the style or goal for yoga and meditation
-  const cat = categoryOf(type);
-  const med = state.meditation;
-  const boosts = (cat === 'yoga' ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [];
-  const second: { label: string; value: string; open: Sheet } = usesMix(type)
-    ? { label: t('mix'), value: mixId === 'custom' ? t('custom') : pickRow(MIX_LABEL[mixId] ?? MIX_LABEL.fullBody, lang), open: 'mix' }
-    : usesBoosts(type)
-      ? { label: t('boostArea'), value: boosts.length ? boosts.map((b) => pickRow(BOOST_LABEL[b], lang)).join(', ') : t('noneF'), open: 'boost' }
-      : usesTheme(type)
-        ? { label: t('theme'), value: pickRow(THEME_LABEL[state.practice.medTheme ?? 'any'], lang), open: 'theme' }
-        : type === 'nidra'
-          ? { label: t('style'), value: pickRow(STYLE_LABEL.nidra.name, lang), open: 'settings' }
-          : type === 'breathwork'
-            ? { label: t('pattern'), value: t(`p_${med.pattern}`), open: 'settings' }
-            : type === 'medTimer'
-              ? { label: t('bell'), value: med.bellMinutes ? `${med.bellMinutes} ${t('min')}` : t('noneF'), open: 'settings' }
-              : cat === 'pilates'
-                ? { label: t('level'), value: t(`level${state.pilates.level}`), open: 'settings' }
-                : { label: t('pace'), value: t(`pace${state.hiit.pace}`), open: 'settings' };
+  const second = secondSelector(state, t, lang);
 
   const typeName = pickRow(PRACTICE_LABEL[type].name, lang);
   const surprise = type === 'hiitAny' ? pickRow(PRACTICE_LABEL[surpriseOfDay()].name, lang) : '';
@@ -105,6 +88,31 @@ export function Practice({ onStart, openChallenge }: { onStart: (s: Session) => 
       {(sheet === 'mix' || sub === 'mix') && <MixSheet onClose={() => (sub ? setSub(null) : setSheet(null))} />}
     </div>
   );
+}
+
+
+/** The home screen's second selector: the Mix for workouts, the style or goal for yoga and meditation. */
+export function secondSelector(state: AppState, t: (k: StrKey) => string, lang: Lang): { label: string; value: string; open: Sheet } {
+  const type = currentType(state);
+  const { mixId } = state.practice;
+  const cat = categoryOf(type);
+  const med = state.meditation;
+  const boosts = (cat === 'yoga' ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [];
+  return usesMix(type)
+    ? { label: t('mix'), value: mixId === 'custom' ? t('custom') : pickRow(MIX_LABEL[mixId] ?? MIX_LABEL.fullBody, lang), open: 'mix' }
+    : usesBoosts(type)
+      ? { label: t('boostArea'), value: boosts.length ? boosts.map((b) => pickRow(BOOST_LABEL[b], lang)).join(', ') : t('noneF'), open: 'boost' }
+      : usesTheme(type)
+        ? { label: t('theme'), value: pickRow(THEME_LABEL[state.practice.medTheme ?? 'any'], lang), open: 'theme' }
+        : type === 'nidra'
+          ? { label: t('style'), value: pickRow(STYLE_LABEL.nidra.name, lang), open: 'settings' }
+          : type === 'breathwork'
+            ? { label: t('pattern'), value: t(`p_${med.pattern}`), open: 'settings' }
+            : type === 'medTimer'
+              ? { label: t('bell'), value: med.bellMinutes ? `${med.bellMinutes} ${t('min')}` : t('noneF'), open: 'settings' }
+              : cat === 'pilates'
+                ? { label: t('level'), value: t(`level${state.pilates.level}`), open: 'settings' }
+                : { label: t('pace'), value: t(`pace${state.hiit.pace}`), open: 'settings' };
 }
 
 // ───────── practice type ─────────

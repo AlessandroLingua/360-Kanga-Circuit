@@ -75,7 +75,11 @@ const YOGA_CORE: Move[] = [
     name: n('Downward-Facing Dog', 'Cane a testa in giù', 'Perro boca abajo', 'Chien tête en bas', 'Herabschauender Hund', 'Cão olhando para baixo'),
     cue: c('Spread the fingers wide, lift the hips up and back, lengthen the spine and let the heels reach toward the floor.', 'Apri bene le dita, spingi i fianchi in alto e indietro, allunga la colonna e lascia i talloni scendere verso terra.'),
     short: c('Hips up and back.', 'Fianchi in alto e indietro.'),
-    focus: ['hamstrings', 'shoulders', 'inversions'], styles: ['vinyasa', 'hatha', 'gentle', 'ashtanga', 'sunSalutation'], frames: [[52, 30, 52, 52, 52, 52, -32, -32, -32, -32]],
+    focus: ['hamstrings', 'shoulders', 'inversions'], styles: ['vinyasa', 'hatha', 'gentle', 'ashtanga', 'sunSalutation'],
+    // an inverted V as a person does it: hips the highest point, trunk and arms one straight line at
+    // ~50° to the mat, heels reaching down (angles checked on the 3D model, which reaches the mat
+    // without stepping the feet back; the flat figure's shorter arms leave its feet a little up)
+    frames: [[40, 28, 40, 40, 40, 40, -27, -27, -27, -27]],
   }),
   y({
     id: 'lowLunge', sanskrit: 'Anjaneyasana', position: 'kneeling', level: 1, intensity: 2.5, bilateral: true,

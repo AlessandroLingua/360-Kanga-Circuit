@@ -444,14 +444,25 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   const far = sideways ? { arm: 'rArm', fore: 'rFore', hand: 'rHand', thigh: 'rThigh', shin: 'rShin' } : { arm: 'lArm', fore: 'lFore', hand: 'lHand', thigh: 'lThigh', shin: 'lShin' };
   // The pelvis follows the trunk and, partly, the thighs: it tips back when lying down, forward
   // in a forward fold. Left upright, its back would stick out and lift a lying body off the mat.
+  // In a fold (down dog, forward bends, child's pose) most of the hip flexion happens at the hip
+  // joint: the pelvis tilts along with the trunk. Splitting it 60/40 there left the pelvis level
+  // while the spine dropped, a visible kink at the waist (a sagging back).
   const thighs = dir(fth).add(dir(nth));
-  const pelvisV = dir(torso).multiplyScalar(0.6);
-  if (thighs.lengthSq() > 0.01) pelvisV.addScaledVector(thighs.normalize(), -0.4);
+  let wTrunk = 0.6;
+  if (thighs.lengthSq() > 0.01) {
+    const flex = (dir(torso).angleTo(thighs.clone().normalize().negate()) * 180) / Math.PI;
+    const u = Math.max(0, Math.min(1, (flex - 25) / 50));
+    wTrunk = 0.6 + 0.32 * u * u * (3 - 2 * u);
+  }
+  const pelvisV = dir(torso).multiplyScalar(wTrunk);
+  if (thighs.lengthSq() > 0.01) pelvisV.addScaledVector(thighs.normalize(), -(1 - wTrunk));
   // back to an angle so it can be limited: with the legs straight down (standing folds) the
   // pelvis tilts forward at most 55°, the rest of the fold happens in the spine
   let pelvisAngle = (Math.atan2(pelvisV.z, -pelvisV.y) * 180) / Math.PI;
-  const legsDown = Math.abs(within((fth + nth) / 2, 0, -180, 180)) < 35;
-  pelvisAngle = 180 + within(pelvisAngle, 180, legsDown ? -55 : -100, 100);
+  // (standing folds only: in a down dog the legs angle back ~30° and the pelvis follows the trunk)
+  const legsDown = Math.abs(within((fth + nth) / 2, 0, -180, 180)) < 20;
+  // (with the legs angled back, as in a down dog, it can follow a trunk tipped well past horizontal)
+  pelvisAngle = 180 + within(pelvisAngle, 180, legsDown ? -55 : -140, 100);
   const pelvis = dir(pelvisAngle);
   const target = {
     hips: pelvis.normalize(),
@@ -723,12 +734,39 @@ function facingDown(rig: Rig) {
   return thighsFlat && lr.cross(up).normalize().y < -0.5;
 }
 
+/** Rest (bind) local rotation of bones the solver turns only sometimes (toes), captured on first use. */
+const restLocal = new WeakMap<THREE.Object3D, THREE.Quaternion>();
+const rest = (b: THREE.Object3D) => {
+  let q = restLocal.get(b);
+  if (!q) restLocal.set(b, (q = b.quaternion.clone()));
+  return q;
+};
+/** Turns a bone so that its own axis (+Y, along the bone) points along `dir` (world). */
+function pointBone(bone: THREE.Object3D, dir: THREE.Vector3) {
+  const wq = bone.getWorldQuaternion(new THREE.Quaternion());
+  const cur = new THREE.Vector3(0, 1, 0).applyQuaternion(wq);
+  const turn = new THREE.Quaternion().setFromUnitVectors(cur, dir.clone().normalize());
+  const parentQ = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+  bone.quaternion.copy(parentQ.invert().multiply(turn.multiply(wq)));
+  bone.updateMatrixWorld(true);
+}
+
+/** Per-solve facts about the exercise that the drawing cannot show (set by solve). */
+const feetRule = { heelDown: false };
+
 function placeFeet(rig: Rig, sup: Supports, aim: Aim, yaw: number) {
   const B = rig.bones;
   const forward = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, (-yaw * Math.PI) / 180);
   const prone = facingDown(rig);
+  const down = new THREE.Vector3(0, -1, 0);
   for (const side of ['Left', 'Right'] as const) {
     const seg = side === 'Left' ? 'lFoot' : 'rFoot';
+    const toe = B[`${side}ToeBase`];
+    // toes in line with the foot unless a rule below bends them
+    if (toe) {
+      toe.quaternion.copy(rest(toe));
+      toe.updateMatrixWorld(true);
+    }
     if (!sup[side].foot) {
       // face down with the legs lifted (superman, swimming): toes pointed back, in line with the shin
       const shin = wp(B[side + 'Foot']).sub(wp(B[side + 'Leg'])).normalize();
@@ -740,16 +778,76 @@ function placeFeet(rig: Rig, sup: Supports, aim: Aim, yaw: number) {
       const back = new THREE.Vector3(shin.x, 0, shin.z);
       if (back.lengthSq() < 1e-6) back.copy(forward).negate();
       aim(seg, back.normalize());
-    } else {
-      const shin = wp(B[side + 'Foot']).sub(wp(B[side + 'Leg'])).normalize();
-      if (Math.abs(shin.y) > 0.6) aim(seg, forward.clone().add(new THREE.Vector3(0, -0.2, 0)).normalize());
-      else if (prone) {
-        // lying face down (superman, locust, cobra): the top of the foot on the mat, toes back
-        aim(seg, new THREE.Vector3(shin.x, 0, shin.z).normalize().add(new THREE.Vector3(0, -0.15, 0)).normalize());
-      } else {
-        // leg along the floor: the foot stands up from the heel, toes to the ceiling
-        aim(seg, new THREE.Vector3(0, 1, 0).addScaledVector(shin, 0.35).normalize());
+      continue;
+    }
+    const ankle = wp(B[side + 'Foot']);
+    const shin = ankle.clone().sub(wp(B[side + 'Leg'])).normalize();
+    const kneeAbove = wp(B[side + 'Leg']).y - ankle.y;
+    const hipsAbove = wp(B.Hips).y - ankle.y;
+    const flatDir = forward.clone().add(new THREE.Vector3(0, -0.2, 0)).normalize();
+    // a leg reaching back with the knee off the floor (plank, push-up, mountain climber, the back
+    // leg of a lunge, a down dog) stands on the ball of the foot: heel up, the foot about square to
+    // the shin, the toes bent back flat on the mat. The steeper the shin, the lower the heel: a
+    // standing leg is flat, a down dog is in between, so both feet of a pose never look different
+    // just because one leg sits a degree past a threshold. Warriors and triangles keep the back heel down.
+    const reachingBack = !feetRule.heelDown && (kneeAbove > 0.1 || (prone && hipsAbove > 0.2));
+    if (reachingBack) {
+      const perp = down.clone().addScaledVector(shin, -down.dot(shin));
+      if (perp.lengthSq() < 1e-6) perp.copy(down);
+      const toesDir = perp.normalize().multiplyScalar(Math.cos(0.26)).addScaledVector(shin, Math.sin(0.26)).normalize();
+      // both legs reaching back (down dog, plank): one heel height for both feet, from the legs' mean slope
+      const slope = (sd: Side) => Math.abs(wp(B[sd + 'Foot']).sub(wp(B[sd + 'Leg'])).normalize().y);
+      const both = sup.Left.foot && sup.Right.foot && !sup.Left.knee && !sup.Right.knee;
+      const u = Math.max(0, Math.min(1, ((both ? (slope('Left') + slope('Right')) / 2 : Math.abs(shin.y)) - 0.5) / 0.35));
+      const flatness = u * u * (3 - 2 * u);
+      const footDir = toesDir.clone().lerp(flatDir, flatness).normalize();
+      aim(seg, footDir);
+      if (toe && flatness < 0.75) {
+        // toes lie on the mat, pointing the way the foot points
+        const flat = new THREE.Vector3(footDir.x, 0, footDir.z);
+        if (flat.lengthSq() < 0.01) flat.copy(forward);
+        const along = new THREE.Vector3(0, 1, 0).applyQuaternion(toe.getWorldQuaternion(new THREE.Quaternion()));
+        pointBone(toe, along.lerp(flat.normalize().add(new THREE.Vector3(0, -0.08, 0)).normalize(), 1 - flatness / 0.75));
       }
+    } else if (Math.abs(shin.y) > 0.6 || feetRule.heelDown) {
+      // standing, squatting, the back foot of a warrior: sole flat, toes ahead
+      aim(seg, flatDir);
+    } else if (prone) {
+      // lying face down (superman, locust, cobra): the top of the foot on the mat, toes back
+      aim(seg, new THREE.Vector3(shin.x, 0, shin.z).normalize().add(new THREE.Vector3(0, -0.15, 0)).normalize());
+    } else {
+      // leg along the floor: the foot stands up from the heel, toes to the ceiling
+      aim(seg, new THREE.Vector3(0, 1, 0).addScaledVector(shin, 0.35).normalize());
+    }
+  }
+}
+
+/**
+ * Arms hanging by the sides clear the hips and thighs: a real arm hangs a hand's breadth from the
+ * leg, it never passes through it. Free arms whose hand ends up within ~5 cm of the thigh are opened
+ * out to the side just enough.
+ */
+function clearThighs(rig: Rig, sup: Supports) {
+  const B = rig.bones;
+  const lat = wp(B.RightArm).sub(wp(B.LeftArm)).normalize();
+  for (const side of ['Left', 'Right'] as const) {
+    if (sup[side].hand) continue;
+    const out = side === 'Right' ? lat : lat.clone().negate();
+    for (let it = 0; it < 3; it++) {
+      const hand = wp(B[`${side}Hand`]);
+      const thigh = wp(B[`${side}UpLeg`]);
+      const knee = wp(B[`${side}Leg`]);
+      const ax = knee.clone().sub(thigh);
+      const t = hand.clone().sub(thigh).dot(ax) / ax.lengthSq();
+      if (t < -0.25 || t > 1.1) break;
+      const near = thigh.clone().addScaledVector(ax, Math.max(0, Math.min(1, t)));
+      const gap = hand.distanceTo(near) - 0.08;
+      if (gap >= 0.05) break;
+      const shoulder = wp(B[`${side}Arm`]);
+      const arm = hand.clone().sub(shoulder);
+      const axis = new THREE.Vector3().crossVectors(arm, out);
+      if (axis.lengthSq() < 1e-8) break;
+      twistBone(B[`${side}Arm`], axis.normalize(), (((0.05 - gap) / arm.length()) * 180) / Math.PI);
     }
   }
 }
@@ -835,6 +933,77 @@ function twistBone(bone: THREE.Object3D, axis: THREE.Vector3, deg: number) {
   const r = new THREE.Quaternion().setFromAxisAngle(axis, (deg * Math.PI) / 180).multiply(worldQ);
   bone.quaternion.copy(parentQ.invert().multiply(r));
   bone.updateMatrixWorld(true);
+}
+
+
+const ALIVE_BONES = ['Spine', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'RightShoulder', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'];
+/** A slow, irregular wobble in −1…1 (two incommensurate sines): never repeats visibly. */
+const wobble = (t: number, a: number, b: number, ph: number) => 0.62 * Math.sin(t * a + ph) + 0.38 * Math.sin(t * b + ph * 1.7);
+
+/**
+ * A filmed teacher is never perfectly still: the chest rises with each breath, the shoulders lift
+ * a little, the head and free arms drift. Applied after the pose is solved (so supports stay
+ * where the solver put them) and only to parts that touch nothing. Returns an undo for the frame.
+ */
+function alive(rig: Rig, sup: Supports, t: number, effort: number, floor: number): () => void {
+  const B = rig.bones;
+  const bones = ALIVE_BONES.map((n) => B[n]).filter(Boolean);
+  const saved = bones.map((b) => b.quaternion.clone());
+  const undo = () => {
+    bones.forEach((b, i) => b.quaternion.copy(saved[i]));
+    rig.root.updateMatrixWorld(true);
+  };
+  if (!B.Spine2 || !B.Neck || !B.LeftArm || !B.RightArm) return undo;
+  // body axes from the skeleton itself, whatever the pose: lateral (left → right shoulder), along the spine, chest forward
+  const lat = wp(B.RightArm).sub(wp(B.LeftArm)).normalize();
+  const up = wp(B.Neck).sub(wp(B.Spine1 ?? B.Spine2)).normalize();
+  const fwd = new THREE.Vector3().crossVectors(up, lat).normalize();
+
+  // breathing: ~11 breaths a minute at rest, ~23 when working hard; inhale shorter than exhale
+  const e = Math.max(0, Math.min(1, effort));
+  const ph = (2 * Math.PI * t) / 5.4;
+  const slow = 0.5 - 0.5 * Math.cos(ph - 0.35 * Math.sin(ph));
+  const fast = 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / 2.6);
+  const inhale = slow * (1 - e) + fast * e;
+  const depth = 1 + 1.4 * e;
+
+  const handsDown = sup.Left.hand || sup.Right.hand;
+  const headDown = wp(B.Head).y - floor < 0.22;
+  const together = wp(B.LeftHand).distanceTo(wp(B.RightHand)) < 0.16;
+  if (!handsDown) {
+    // chest opens, the neck takes it back so the gaze stays level
+    twistBone(B.Spine2, lat, 1.5 * depth * inhale);
+    if (!headDown) twistBone(B.Neck, lat, -1.1 * depth * inhale);
+    // shoulders rise a touch on the in-breath
+    for (const side of ['Left', 'Right'] as const) {
+      const sh = B[`${side}Shoulder`];
+      if (!sh) continue;
+      const c = wp(B[`${side}Arm`]).sub(wp(sh));
+      const axis = new THREE.Vector3().crossVectors(c, up);
+      if (axis.lengthSq() > 1e-6) twistBone(sh, axis.normalize(), 1.6 * depth * inhale);
+    }
+    // standing or sitting tall, the trunk sways slightly over its base
+    if (B.Spine && !headDown) {
+      twistBone(B.Spine, fwd, 0.55 * wobble(t, 0.37, 0.61, 0.4));
+      twistBone(B.Spine, lat, 0.4 * wobble(t, 0.29, 0.53, 2.1));
+    }
+  }
+  if (!headDown) {
+    // the head is never locked: small turns, nods and tilts
+    twistBone(B.Head, up, 2.4 * wobble(t, 0.33, 0.57, 1.0));
+    twistBone(B.Head, lat, 1.3 * wobble(t, 0.27, 0.47, 2.6));
+    twistBone(B.Head, fwd, 0.9 * wobble(t, 0.21, 0.39, 4.2));
+  }
+  // free arms hang and move a little on their own (not when the hands hold each other)
+  if (!together)
+    for (const [side, ph0] of [['Left', 0.3], ['Right', 2.2]] as const) {
+      if (sup[side].hand) continue;
+      twistBone(B[`${side}Arm`], fwd, 1.1 * wobble(t, 0.41, 0.67, ph0));
+      twistBone(B[`${side}Arm`], lat, 0.9 * wobble(t, 0.35, 0.59, ph0 + 1.3));
+      if (B[`${side}ForeArm`]) twistBone(B[`${side}ForeArm`], lat, 1.4 * wobble(t, 0.47, 0.73, ph0 + 2.7));
+    }
+  rig.root.updateMatrixWorld(true);
+  return undo;
 }
 
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'] as const;
@@ -961,6 +1130,12 @@ export interface View3D {
   elev?: number;
   /** Show a wall right behind the back (wall sit). */
   wall?: boolean;
+  /** Seconds on a continuous clock: drives breathing and the small motions of a living body. */
+  t?: number;
+  /** 0…1 effort of the exercise: breathing gets faster and deeper. */
+  effort?: number;
+  /** Standing poses whose back heel stays on the mat (warriors, triangle, side angle, pyramid). */
+  heelDown?: boolean;
 }
 
 /** How far the back of the body reaches, along the direction it faces away from (world). */
@@ -1011,8 +1186,8 @@ let solvedFloor = 0;
 type Solved = { q: THREE.Quaternion[]; root: THREE.Quaternion; floor: number; sup: Supports };
 const solvedCache = new Map<string, Solved>();
 /** Solving takes a few ms (skin measurements): reps loop through the same poses, so keep them. */
-function solve(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
-  const key = rig.root.uuid + '|' + yaw.toFixed(0) + '|' + breath.toFixed(1) + '|' + f.map((x) => x.toFixed(0)).join(',');
+function solve(rig: Rig, f: Figure, breath: number, yaw: number, heelDown = false): Supports {
+  const key = rig.root.uuid + '|' + yaw.toFixed(0) + '|' + breath.toFixed(1) + '|' + (heelDown ? 'H' : '') + f.map((x) => x.toFixed(0)).join(',');
   const hit = solvedCache.get(key);
   const bones = Object.values(rig.bones);
   if (hit) {
@@ -1023,12 +1198,19 @@ function solve(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
     solvedFloor = hit.floor;
     return hit.sup;
   }
+  feetRule.heelDown = heelDown;
   const sup = solveNow(rig, f, breath, yaw);
+  clearThighs(rig, sup);
+  measure(rig);
   shapeHands(rig, f, sup);
   if (solvedCache.size > 400) solvedCache.delete(solvedCache.keys().next().value!);
   solvedCache.set(key, { q: bones.map((b) => b.quaternion.clone()), root: rig.root.quaternion.clone(), floor: solvedFloor, sup });
   return sup;
 }
+
+
+/** For checks: the pose the last solve settled on (after its corrections) and how many passes it took. */
+let lastSolve: { fig: Figure; passes: number } = { fig: [], passes: 0 };
 
 function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
   let fig = f;
@@ -1037,6 +1219,7 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
   // hands put down by the solver (not by the drawing) only reach: the trunk never bends for them
   let handsAdded = false;
   for (let pass = 0; ; pass++) {
+    lastSolve = { fig, passes: pass + 1 };
     const { aim, supports, seat, lying, headDown, reachOnly } = pose(rig, fig, breath, yaw, fixed);
     if (pass === 0 && reachOnly) handsAdded = true;
     fixed ??= { supports, seat, lying, headDown };
@@ -1133,13 +1316,23 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
     const t = fig[0];
     const back = (th: number) => within(th, 0, -180, 180) * Math.sign(t) < -10;
     const dogLike = Math.abs(within(t, 0, -180, 180)) < 80 && !seat && !lying && supports.Left.foot && supports.Right.foot && !supports.Left.knee && !supports.Right.knee && back(fig[6]) && back(fig[8]);
-    const { moved, short } = groundHands(rig, solvedFloor, aim, supports, !dogLike || Math.abs(within(fig[6], f[6], -180, 180)) >= 13);
+    // plank and push-ups (hands and balls of the feet down, body roughly level): when the arms fall
+    // short, the whole body tilts as one straight line about the feet until the palms are flat, the
+    // way someone lowers into a plank, instead of the hands reaching down on their fingertips
+    const plankLike = !dogLike && !seat && !lying && supports.Left.hand && supports.Right.hand && supports.Left.foot && supports.Right.foot && !supports.Left.knee && !supports.Right.knee && Math.abs(within(t, 0, -180, 180)) > 55 && Math.abs(within(t, 0, -180, 180)) < 135;
+    const { moved, short } = groundHands(rig, solvedFloor, aim, supports, !plankLike && (!dogLike || Math.abs(within(fig[6], f[6], -180, 180)) >= 13));
     if (moved) measure(rig);
     // only the hands on the floor (arm balances): the floor is where the palms are
     if (legless) {
       const h = regionMin(rig, ['lHand', 'rHand']);
       solvedFloor = Math.min(supports.Left.hand ? h.lHand : Infinity, supports.Right.hand ? h.rHand : Infinity);
       return supports;
+    }
+    if (plankLike && short >= 0.01 && pass < 8 && !handsAdded && !lifted) {
+      const tip = Math.min(12, ((short / 1.3) * 180) / Math.PI);
+      const sg = t > 0 ? -tip : tip;
+      fig = [fig[0] + sg, fig[1] + sg, ...fig.slice(2, 6), fig[6] + sg, fig[7] + sg, fig[8] + sg, fig[9] + sg, ...fig.slice(10)] as Figure;
+      continue;
     }
     if (short < 0.01 || pass >= 8 || headDown || lifted || handsAdded) return supports;
     // (at most ~14° further back in all: a down dog keeps its hips high and its head off the mat;
@@ -1154,10 +1347,43 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
     if (dogLike) return supports;
     // folding further would put the head on the mat: the hands stay as close as they got
     if (regionMin(rig, ['head']).head < solvedFloor + 0.12) return supports;
-    const tip = ((short / 0.45) * 180) / Math.PI;
-    // turn the trunk towards the floor (towards 0° = pointing down) to lower the shoulders
+    // turn the trunk towards the floor (towards 0° = pointing down) to lower the shoulders, but never
+    // past straight down: a trunk folded beyond that would point back between the legs
+    const tip = Math.min(((short / 0.45) * 180) / Math.PI, Math.abs(t));
+    if (tip < 0.5) return supports;
     fig = [t > 0 ? t - tip : t + tip, fig[1] + (t > 0 ? -tip : tip), ...fig.slice(2)] as Figure;
   }
+}
+
+/**
+ * For checks: how hands and feet sit after solving. Per side: pitch of the foot (ankle → ball) and
+ * of the toes against the floor (degrees, + = pointing up), ball and ankle heights, and how far the
+ * hand is from the side of the thigh (negative = inside it).
+ */
+export function inspectLimbs(f: Figure, model: FigureModel = 'female', yaw = 0, heelDown = false, breath = 0) {
+  const rig = rigs.get(model);
+  if (!rig) return null;
+  const sup = solve(rig, f, breath, yaw, heelDown);
+  const B = rig.bones;
+  const pitch = (v: THREE.Vector3) => Math.round((Math.asin(Math.max(-1, Math.min(1, v.clone().normalize().y))) * 180) / Math.PI);
+  const out: Record<string, unknown> = { supports: sup };
+  for (const side of ['Left', 'Right'] as const) {
+    const ankle = wp(B[`${side}Foot`]);
+    const ball = wp(B[`${side}ToeBase`]);
+    const toeDir = new THREE.Vector3(0, 1, 0).applyQuaternion(B[`${side}ToeBase`].getWorldQuaternion(new THREE.Quaternion()));
+    const hand = wp(B[`${side}Hand`]);
+    const thigh = wp(B[`${side}UpLeg`]);
+    const knee = wp(B[`${side}Leg`]);
+    // distance from the hand to the thigh's axis, minus a thigh radius of ~8 cm
+    const ax = knee.clone().sub(thigh);
+    const tt = Math.max(0, Math.min(1, hand.clone().sub(thigh).dot(ax) / ax.lengthSq()));
+    const near = thigh.clone().addScaledVector(ax, tt);
+    out[side] = { foot: pitch(ball.clone().sub(ankle)), toes: pitch(toeDir), ballH: +(ball.y - solvedFloor).toFixed(3), ankleH: +(ankle.y - solvedFloor).toFixed(3), handToThighCm: Math.round((hand.distanceTo(near) - 0.08) * 100) };
+  }
+  // the trunk: pitch of each piece (degrees above horizontal), head height above the mat
+  const seg = (a: string, b: string) => pitch(wp(B[b]).sub(wp(B[a])));
+  out.trunk = { pelvis: seg('Hips', 'Spine'), lumbar: seg('Spine', 'Spine1'), chest: seg('Spine1', 'Spine2'), upper: seg('Spine2', 'Neck'), headH: +(wp(B.Head).y - solvedFloor).toFixed(2), hipsH: +(wp(B.Hips).y - solvedFloor).toFixed(2), arm: seg('LeftArm', 'LeftHand'), solved: lastSolve.fig.slice(0, 11).map((x) => Math.round(x)), passes: lastSolve.passes };
+  return out;
 }
 
 const REGIONS: Record<string, RegExp> = REGION_BONES;
@@ -1202,6 +1428,78 @@ export function inspectContacts(f: Figure, model: FigureModel = 'female', yaw = 
   return { heights: out, supports };
 }
 
+
+/**
+ * Continuity for a moving figure (one state per canvas). The solver poses every frame from scratch
+ * and some of its choices switch at a threshold (a hand becomes a support, the floor is re-measured),
+ * which shows as pops. Here the bones ease towards each solved pose (a few hundredths of a second
+ * behind: invisible as lag, but no frame-to-frame jumps), the floor height eases too, and the mat is
+ * held under the supports instead of being re-centred on the body's bounding box every frame, so
+ * planted feet don't slide over it when the arms move.
+ */
+type Motion = { ts: number; dt: number; snap: boolean; model: FigureModel; q: THREE.Quaternion[]; root: THREE.Quaternion; ground: number; planted: Record<string, THREE.Vector3>; stage: THREE.Vector3; camOff: THREE.Vector3; d: number };
+const motions = new WeakMap<CanvasRenderingContext2D, Motion>();
+const POSE_TAU = 0.07;
+const FLOOR_TAU = 0.1;
+
+/** Where each support touches the mat now (horizontal position), keyed by side and part. */
+function plantedPoints(rig: Rig, sup: Supports): Record<string, THREE.Vector3> {
+  const out: Record<string, THREE.Vector3> = {};
+  const bone = { foot: 'Foot', knee: 'Leg', hand: 'Hand' } as const;
+  for (const side of ['Left', 'Right'] as const)
+    for (const part of ['foot', 'knee', 'hand'] as const)
+      if (sup[side][part]) {
+        const p = wp(rig.bones[`${side}${bone[part]}`]);
+        p.y = 0;
+        out[`${side}.${part}`] = p;
+      }
+  return out;
+}
+
+function follow(ctx: CanvasRenderingContext2D, rig: Rig, model: FigureModel, sup: Supports): Motion {
+  const now = performance.now();
+  const bones = Object.values(rig.bones);
+  const centreXZ = () => new THREE.Vector3((box.min.x + box.max.x) / 2, 0, (box.min.z + box.max.z) / 2);
+  let m = motions.get(ctx);
+  if (!m || m.model !== model || now - m.ts > 400) {
+    // first frame, another instructor, or the canvas was idle (tab hidden, seek): start from this pose
+    m = { ts: now, dt: 0, snap: true, model, q: bones.map((b) => b.quaternion.clone()), root: rig.root.quaternion.clone(), ground: solvedFloor, planted: plantedPoints(rig, sup), stage: centreXZ(), camOff: new THREE.Vector3(), d: 0 };
+    motions.set(ctx, m);
+    return m;
+  }
+  m.dt = Math.min(0.1, (now - m.ts) / 1000);
+  m.ts = now;
+  m.snap = false;
+  const a = 1 - Math.exp(-m.dt / POSE_TAU);
+  bones.forEach((b, i) => {
+    m!.q[i].slerp(b.quaternion, a);
+    b.quaternion.copy(m!.q[i]);
+  });
+  m.root.slerp(rig.root.quaternion, a);
+  rig.root.quaternion.copy(m.root);
+  rig.root.updateMatrixWorld(true);
+  measure(rig);
+  m.ground += (solvedFloor - m.ground) * (1 - Math.exp(-m.dt / FLOOR_TAU));
+  // Planted hands and feet stay put on the mat. The skeleton is solved around a fixed pelvis, so
+  // when a squat lowers the hips it is the feet that move in the solver's frame: the mat moves with
+  // whatever stayed planted since the last frame. A support that just landed or lifted moves nothing.
+  const now2 = plantedPoints(rig, sup);
+  const shift = new THREE.Vector3();
+  let n = 0;
+  for (const [k, p] of Object.entries(now2))
+    if (m.planted[k]) {
+      shift.add(p.clone().sub(m.planted[k]));
+      n++;
+    }
+  if (n) m.stage.addScaledVector(shift, 1 / n);
+  m.planted = now2;
+  // keep the body on the mat: if it has drifted well off its centre (after many steps), glide back slowly
+  const off = centreXZ().sub(m.stage);
+  const far = off.length() - 0.4;
+  if (far > 0) m.stage.addScaledVector(off.normalize(), far * (1 - Math.exp(-m.dt / 1.5)));
+  return m;
+}
+
 export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number, h: number, model: FigureModel, breath = 0, floorAt = 0.84, view: View3D = {}): boolean {
   const r = getRenderer();
   const rig = rigs.get(model);
@@ -1211,14 +1509,20 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
   }
   scene.add(rig.root);
   for (const other of rigs.values()) if (other !== rig) scene.remove(other.root);
-  solve(rig, f, breath, view.yaw ?? 0);
-  // the floor and mat sit under the body, wherever the pose puts it
-  const ground = solvedFloor;
+  // with a clock the breath is drawn by the living-body layer; the solve uses the same neutral chest as still pictures
+  const live = view.t !== undefined;
+  const sup = solve(rig, f, live ? 0 : breath, view.yaw ?? 0, !!view.heelDown);
+  // a moving figure keeps a memory of the last frame: pose, floor and room move continuously
+  const mo = live ? follow(ctx, rig, model, sup) : null;
+  const ground = mo ? mo.ground : solvedFloor;
   contact.scale.set(Math.max(0.5, box.max.x - box.min.x) * 1.1, Math.max(0.5, box.max.z - box.min.z) * 1.1, 1);
   const centre = new THREE.Vector3((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2);
-  stage.position.set(centre.x, ground, centre.z);
-  key.target.position.set(centre.x, ground, centre.z);
-  key.position.set(centre.x - 2.5, ground + 4.5, centre.z + 2.2);
+  // the floor and mat sit under the body: still images centre them, a moving body keeps them still under its supports
+  const sx = mo ? mo.stage.x : centre.x;
+  const sz = mo ? mo.stage.z : centre.z;
+  stage.position.set(sx, ground, sz);
+  key.target.position.set(sx, ground, sz);
+  key.position.set(sx - 2.5, ground + 4.5, sz + 2.2);
   wall.visible = !!view.wall;
   if (view.wall) {
     // the wall touches what leans on it: the back when sitting against it (wall sit), the backs of
@@ -1255,12 +1559,27 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
   }
   // never closer than for a 1.2 m figure, so compact poses (child's pose) aren't blown up
   d = Math.max(d, 0.6 / (tanV * band) + 0.3);
-  const s = smooth.get(ctx);
-  if (s && Math.abs(s.d - d) < 3) {
-    s.d += (d - s.d) * 0.12;
-    s.t.lerp(centre, 0.12);
-  } else smooth.set(ctx, { d, t: centre.clone() });
-  const st = smooth.get(ctx)!;
+  let st: { d: number; t: THREE.Vector3 };
+  if (mo) {
+    // a tripod in the room: it moves with the floor, never with an arm or a leg, and only reframes
+    // slowly when the body changes level (standing ↔ lying); it backs away quickly if the body would leave the frame
+    const off = centre.clone().sub(stage.position);
+    if (mo.snap) {
+      mo.camOff.copy(off);
+      mo.d = d;
+    } else {
+      mo.camOff.lerp(off, 1 - Math.exp(-mo.dt / 1.1));
+      mo.d += (d - mo.d) * (1 - Math.exp(-mo.dt / (d > mo.d * 1.04 ? 0.25 : 1.1)));
+    }
+    st = { d: mo.d, t: stage.position.clone().add(mo.camOff) };
+  } else {
+    const s = smooth.get(ctx);
+    if (s && Math.abs(s.d - d) < 3) {
+      s.d += (d - s.d) * 0.12;
+      s.t.lerp(centre, 0.12);
+    } else smooth.set(ctx, { d, t: centre.clone() });
+    st = smooth.get(ctx)!;
+  }
   camera.position.copy(st.t).addScaledVector(fwd, -st.d);
   camera.up.copy(UP);
   camera.lookAt(st.t);
@@ -1277,7 +1596,9 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
     r.setPixelRatio(dpr);
     r.setSize(w, h, false);
   }
+  const undo = live ? alive(rig, sup, view.t!, view.effort ?? 0.3, ground) : null;
   r.render(scene, camera);
+  undo?.();
   ctx.drawImage(r.domElement, 0, 0, pw, ph, 0, 0, w, h);
   return true;
 }

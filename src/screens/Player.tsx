@@ -13,6 +13,7 @@ import { clipFor } from '../services/clips';
 import { estimateCalories, logToHealth } from '../services/health';
 import { clearPref, dislikeMove, getState, likeMove, setState, useStore } from '../store/store';
 import { fmt } from '../components/ui';
+import { Icon, MoveThumb, Switch } from '../components/kit';
 import { phaseLabel, variantLabel } from '../i18n/variant';
 
 /** With subtitles on, the floor line moves up so the text fits below it (see .subtitle in styles.css). */
@@ -261,6 +262,73 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
     return () => removeEventListener('keydown', h);
   }, []);
 
+  // ── Down Dog–style chrome: overlay controls that fade out while playing ──
+  const [chrome, setChrome] = useState(true);
+  const [gear, setGear] = useState(false);
+  const hideTimer = useRef(0);
+  const wake = () => {
+    setChrome(true);
+    clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => setChrome(false), 3500);
+  };
+  useEffect(() => {
+    wake();
+    return () => clearTimeout(hideTimer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // big phase title ("WARM-UP") flashed over the picture when a new phase begins
+  const [flash, setFlash] = useState('');
+  const lastPhase = useRef('');
+  const flashTimer = useRef(0);
+  useEffect(() => {
+    if (!ready) return;
+    const ph = session.segments[idx].phase;
+    if (ph === lastPhase.current) return;
+    lastPhase.current = ph;
+    const label = phaseLabel(ph, lang);
+    if (!label) return;
+    setFlash(label);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setFlash(''), 2600);
+  }, [idx, ready, session, lang]);
+
+  // the strip of upcoming exercises: one card per move, both sides of a pose share a card
+  const strip = useMemo(() => {
+    const out: { from: number; to: number; moveId: string; title: string }[] = [];
+    session.segments.forEach((sg, i) => {
+      if (sg.kind === 'rest' || !sg.moveId) return;
+      const last = out[out.length - 1];
+      if (last && last.moveId === sg.moveId && last.to === i - 1) last.to = i;
+      else out.push({ from: i, to: i, moveId: sg.moveId, title: sg.title });
+    });
+    return out;
+  }, [session]);
+  const stripRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    stripRef.current?.querySelector('.film.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  }, [idx, chrome]);
+
+  // seek anywhere on the timeline (the bar), not only to segment starts
+  const seekTime = (sec: number) => {
+    if (!ready) return;
+    const e = Math.max(0, Math.min(session.totalSeconds - 0.5, sec));
+    const i = indexAt(offs, e);
+    stopSpeaking();
+    setSubtitle('');
+    clock.current.base = e;
+    clock.current.t0 = performance.now();
+    for (const k of [...fired.current]) if (Number(k.split(':')[0]) >= i) fired.current.delete(k);
+    lastBell.current = -1;
+    setIdx(i);
+    setElapsed(e);
+  };
+  const barRef = useRef<HTMLDivElement>(null);
+  const fromBar = (clientX: number) => {
+    const r = barRef.current!.getBoundingClientRect();
+    seekTime(((clientX - r.left) / r.width) * session.totalSeconds);
+  };
+
   if (finished)
     return <Summary session={session} active={finished.active} early={finished.early} startedAt={startedAt.current} onDone={onExit} />;
 
@@ -275,19 +343,25 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
   const pref = move ? (likes.includes(move.id) ? 'like' : dislikes.includes(move.id) ? 'dislike' : null) : null;
   const audioOnly = session.audioOnly || (!move && !isRest);
 
-  return (
-    <div className="player" ref={rootRef}>
-      <div className="player-top">
-        <button className="ghost" onClick={() => (ready ? finish(true) : onExit())} aria-label={t('end')}>✕</button>
-        <div className="player-title">
-          <span className="phase">{phaseLabel(seg.phase, lang) || variantLabel(session.discipline, session.variant, lang)}</span>
-          <strong>{seg.kind === 'breath' || seg.phase === 'timer' ? variantLabel('meditation', session.variant, lang) : isRest && nextMove ? `${t('upNext')}: ${moveName(nextMove, { lang, sanskrit: false })}` : seg.title}</strong>
-        </div>
-        <button className="ghost" onClick={async () => { const r = await startCast(); if (r === 'window') alert(t('castHelp')); }} title={t('cast')}>📺</button>
-        <button className="ghost" onClick={toggleFs} title={t('fullscreen')}>⛶</button>
-      </div>
+  const show = chrome || paused || gear || !ready;
+  const changeMix = (mix: number) => {
+    music.current?.setVolume(getState().audio.musicVolume * musicShare(mix));
+    setVoiceVolume(voiceShare(mix));
+    setState((s) => ({ audio: { ...s.audio, voiceMix: mix } }));
+  };
 
-      <div className={`stage ${seg.kind === 'rest' ? 'rest' : ''}`}>
+  return (
+    <div className={`player dd ${show ? 'show' : ''}`} ref={rootRef} onPointerMove={(e) => e.pointerType === 'mouse' && wake()}>
+      <div
+        className={`stage ${seg.kind === 'rest' ? 'rest' : ''}`}
+        onClick={() => {
+          if (gear) return setGear(false);
+          if (chrome) {
+            clearTimeout(hideTimer.current);
+            setChrome(false);
+          } else wake();
+        }}
+      >
         {audioOnly ? (
           <AudioVisual session={session} idx={idx} se={elapsed - offs[idx]} />
         ) : clip ? (
@@ -295,6 +369,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
         ) : (
           <FigureCanvas frameRef={frameRef} floorAt={showSubs ? SUB_FLOOR : undefined} />
         )}
+        {flash && <div className="phase-flash" key={flash}>{flash}</div>}
         {seg.kind === 'rest' && <div className="rest-badge">{t('rest')} · {Math.ceil(segLeft)}</div>}
         {isRest && nextMove && !audioOnly && (
           <div className="next-preview" aria-label={`${t('upNext')}: ${moveName(nextMove, { lang, sanskrit: false })}`}>
@@ -304,73 +379,121 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
         )}
         {showSubs && subtitle && <div className="subtitle">{subtitle}</div>}
         {!ready && <div className="loading-badge">…</div>}
-        {paused && <button className="paused-overlay" onClick={togglePause} aria-label={t('resume')}>▶</button>}
+        {paused && <button className="paused-overlay" onClick={(e) => (e.stopPropagation(), togglePause())} aria-label={t('resume')}><Icon name="play" size={34} /></button>}
       </div>
 
-      <div className="player-info">
-        <div className="seg-timer">{fmt(segLeft)}</div>
-        <div className="names">
-          {isRest && <div className="move-name">{t('rest')}</div>}
-          {move && <div className="move-name">{moveName(move, { lang, sanskrit: false })}{seg.side ? ` · ${seg.side === 'right' ? '→' : '←'}` : ''}</div>}
-          {move?.sanskrit && <div className="sanskrit">{move.sanskrit}</div>}
-          {nextMove && <div className="next">{t('upNext')}: {moveName(nextMove, { lang, sanskrit: false })}</div>}
+      {/* top bar: exit · music/voice balance · music */}
+      <div className="pl-top">
+        <button className="pl-exit" onClick={() => (ready ? finish(true) : onExit())}>
+          <span className="pl-circle"><Icon name="left" size={18} /></span>
+          <span>{t('exit')}</span>
+        </button>
+        <label className="pl-mix" title={t('musicVoiceMix')}>
+          <span>{t('music')}</span>
+          <input type="range" min={0} max={1} step={0.05} aria-label={t('musicVoiceMix')} defaultValue={audio.voiceMix ?? 0.5} onChange={(e) => changeMix(+e.target.value)} />
+          <span>{t('voice')}</span>
+        </label>
+        <div className="pl-song">
+          <span>
+            <strong>{t(`g_${audio.genre}`)}</strong>
+            <small>{phaseLabel(seg.phase, lang) || variantLabel(session.discipline, session.variant, lang)}</small>
+          </span>
+          <button className="pl-circle" onClick={() => music.current?.nextTrack()} disabled={audio.genre === 'silent' || audio.genre === 'local'} aria-label={t('nextSong')} title={t('nextSong')}>
+            <Icon name="skip" size={16} />
+          </button>
         </div>
-        {move && move.id !== 'savasana' && (
-          <div className="prefs">
-            <button className={`chip ${pref === 'like' ? 'on' : ''}`} onClick={() => (pref === 'like' ? clearPref(move.id) : likeMove(move.id))} title={t('likedNote')}>♥</button>
-            <button className={`chip ${pref === 'dislike' ? 'on bad' : ''}`} onClick={() => (pref === 'dislike' ? clearPref(move.id) : dislikeMove(move.id))} title={t('dislikedNote')}>⊘</button>
+      </div>
+
+      {/* bottom: current move · likes · exercise strip · timeline · transport */}
+      <div className="pl-bottom">
+        <div className="pl-now">
+          {move && move.id !== 'savasana' && (
+            <div className="pl-prefs">
+              <button className={`pl-circle ${pref === 'like' ? 'on' : ''}`} onClick={() => (pref === 'like' ? clearPref(move.id) : likeMove(move.id))} title={t('likedNote')} aria-pressed={pref === 'like'}><Icon name="thumbUp" size={16} /></button>
+              <button className={`pl-circle ${pref === 'dislike' ? 'on bad' : ''}`} onClick={() => (pref === 'dislike' ? clearPref(move.id) : dislikeMove(move.id))} title={t('dislikedNote')} aria-pressed={pref === 'dislike'}><Icon name="thumbDown" size={16} /></button>
+            </div>
+          )}
+          <div className="pl-names">
+            <strong>
+              <span className="pl-move">{isRest ? t('rest') : move ? moveName(move, { lang, sanskrit: false }) : seg.kind === 'breath' || seg.phase === 'timer' ? variantLabel('meditation', session.variant, lang) : seg.title}
+              {seg.side ? ` · ${seg.side === 'right' ? '→' : '←'}` : ''}</span>
+              <span className="pl-seg-time">{fmt(segLeft)}</span>
+            </strong>
+            {move?.sanskrit && <em>{move.sanskrit}</em>}
+            {nextMove && <small>{t('upNext')}: {moveName(nextMove, { lang, sanskrit: false })}</small>}
+          </div>
+        </div>
+
+        {strip.length > 1 && (
+          <div className="filmstrip" ref={stripRef}>
+            {strip.map((f) => {
+              const on = idx >= f.from && idx <= f.to;
+              return (
+                <button key={f.from} className={`film ${on ? 'on' : ''} ${f.to < idx ? 'done' : ''}`} onClick={() => seek(f.from)} aria-current={on || undefined}>
+                  <MoveThumb moveId={f.moveId} className="film-thumb" />
+                  <span>{f.title}</span>
+                </button>
+              );
+            })}
           </div>
         )}
-      </div>
 
-      <div className="progress"><div style={{ width: `${(elapsed / session.totalSeconds) * 100}%` }} /></div>
-      <div className="time-row"><span>{fmt(elapsed)}</span><span>-{fmt(session.totalSeconds - elapsed)}</span></div>
-
-      <div className="controls">
-        <button className="round" onClick={() => seek(idx - 1)} aria-label={t('prev')}>⏮</button>
-        <button className="round big" onClick={togglePause} aria-label={paused ? t('resume') : t('pause')}>{paused ? '▶' : '❚❚'}</button>
-        <button className="round" onClick={() => seek(idx + 1)} aria-label={t('next')}>⏭</button>
-      </div>
-      <div className="controls small">
-        <label className="toggle"><input type="checkbox" checked={showSubs} onChange={(e) => setShowSubs(e.target.checked)} /> {t('subtitles')}</label>
-        <label className="vol mix" title={t('musicVoiceMix')}>
-          <span aria-hidden>🎵</span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            aria-label={t('musicVoiceMix')}
-            defaultValue={audio.voiceMix ?? 0.5}
-            onChange={(e) => {
-              const mix = +e.target.value;
-              music.current?.setVolume(getState().audio.musicVolume * musicShare(mix));
-              setVoiceVolume(voiceShare(mix));
-              setState((s) => ({ audio: { ...s.audio, voiceMix: mix } }));
-            }}
-          />
-          <span aria-hidden>🗣️</span>
-        </label>
-      </div>
-      <div className="controls small music-row">
-        <select
-          className="genre-pick"
-          aria-label={t('musicGenre')}
-          value={audio.genre}
-          onChange={(e) => {
-            const g = e.target.value as MusicGenre;
-            setState((s) => ({ audio: { ...s.audio, genre: g } }));
-            music.current?.start(g, session.discipline);
+        <div
+          className="pl-bar"
+          ref={barRef}
+          role="slider"
+          tabIndex={0}
+          aria-label={t('duration')}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(session.totalSeconds)}
+          aria-valuenow={Math.round(elapsed)}
+          aria-valuetext={`${fmt(elapsed)} / ${fmt(session.totalSeconds)}`}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            fromBar(e.clientX);
           }}
+          onPointerMove={(e) => e.buttons && fromBar(e.clientX)}
         >
-          {(PLAYER_GENRES.includes(audio.genre) ? PLAYER_GENRES : [audio.genre, ...PLAYER_GENRES]).map((g) => (
-            <option key={g} value={g}>{t(`g_${g}`)}</option>
-          ))}
-        </select>
-        <button className="chip" onClick={() => music.current?.nextTrack()} disabled={audio.genre === 'silent' || audio.genre === 'local'} aria-label={t('nextSong')}>
-          ⏭ {t('nextSong')}
-        </button>
+          <div className="pl-bar-fill" style={{ width: `${(elapsed / session.totalSeconds) * 100}%` }} />
+          <div className="pl-bar-knob" style={{ left: `${(elapsed / session.totalSeconds) * 100}%` }} />
+        </div>
+
+        <div className="pl-transport">
+          <button className="pl-circle" onClick={togglePause} aria-label={paused ? t('resume') : t('pause')}><Icon name={paused ? 'play' : 'pause'} size={16} /></button>
+          <button className="pl-circle" onClick={() => seek(idx - 1)} aria-label={t('prev')}><Icon name="left" size={16} /></button>
+          <button className="pl-circle" onClick={() => seek(idx + 1)} aria-label={t('next')}><Icon name="right" size={16} /></button>
+          <span className="pl-time">{fmt(elapsed)} / {fmt(session.totalSeconds)}</span>
+          <span className="pl-spacer" />
+          <button className={`pl-circle ${showSubs ? 'on' : ''}`} onClick={() => setShowSubs(!showSubs)} aria-pressed={showSubs} aria-label={t('subtitles')} title={t('subtitles')}><Icon name="cc" size={16} /></button>
+          <button className="pl-circle" onClick={async () => { const r = await startCast(); if (r === 'window') alert(t('castHelp')); }} aria-label={t('cast')} title={t('cast')}><Icon name="tv" size={16} /></button>
+          <button className="pl-circle" onClick={toggleFs} aria-label={t('fullscreen')} title={t('fullscreen')}><Icon name="expand" size={16} /></button>
+          <button className={`pl-circle ${gear ? 'on' : ''}`} onClick={() => setGear(!gear)} aria-expanded={gear} aria-label={t('settings')} title={t('settings')}><Icon name="gear" size={16} /></button>
+        </div>
       </div>
+
+      {gear && (
+        <div className="pl-pop" role="dialog" aria-label={t('settings')}>
+          <div className="pl-pop-row">
+            <span>{t('subtitles')}</span>
+            <Switch on={showSubs} onChange={setShowSubs} label={t('subtitles')} />
+          </div>
+          <div className="pl-pop-title">{t('music')}</div>
+          <div className="pl-genres">
+            {(PLAYER_GENRES.includes(audio.genre) ? PLAYER_GENRES : [audio.genre, ...PLAYER_GENRES]).map((g) => (
+              <button
+                key={g}
+                className={audio.genre === g ? 'on' : ''}
+                onClick={() => {
+                  setState((s) => ({ audio: { ...s.audio, genre: g } }));
+                  music.current?.start(g, session.discipline);
+                }}
+              >
+                {t(`g_${g}`)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

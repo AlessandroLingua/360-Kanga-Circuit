@@ -69,7 +69,7 @@ const REGION_FOCUS: Record<BodyRegion, FocusArea[]> = {
   lower: ['legStrength', 'quads', 'glutes', 'hamstrings'],
   core: ['core', 'twists'],
 };
-function levelOk(m: Move, cfg: FitnessConfig) {
+export function levelOk(m: Move, cfg: FitnessConfig) {
   if (!cfg.regions) return m.level <= cfg.level;
   const caps = (Object.keys(REGION_FOCUS) as BodyRegion[]).filter((g) => REGION_FOCUS[g].some((f) => m.focus.includes(f))).map((g) => REGION_CAP[cfg.regions![g]] ?? 5);
   return m.level <= (caps.length ? Math.min(...caps) : Math.max(...Object.values(cfg.regions).map((x) => REGION_CAP[x] ?? 5)));

@@ -24,16 +24,108 @@ function loop(fr: Figure[], t: number, period: number, frontal = false): Figure 
   return lerpFigure(fr[i], fr[(i + 1) % fr.length], ease(u - i), frontal);
 }
 
+/** Minimum-jerk profile: how a hand or a limb actually speeds up and slows down between two still points. */
+export const minJerk = (k: number) => {
+  const x = Math.max(0, Math.min(1, k));
+  return x * x * x * (10 - 15 * x + 6 * x * x);
+};
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+/** Height of each hand above the lowest point of the body (skeleton units, ~170 = standing height). */
+function handHeights(f: Figure) {
+  const sk = skeleton(f);
+  const floor = Math.max(...Object.values(sk).map((p) => p.y));
+  return { far: floor - sk.fHand.y, near: floor - sk.nHand.y };
+}
+
+/**
+ * Overlapping action: the trunk leads, the head and arms that hold nothing follow a beat later and
+ * catch up at the end. `a`/`b` are the poses at the ends of the move, the k's its progress for each
+ * part. Arms bearing weight in either pose move with the body, so planted hands never slide.
+ */
+function overlap(base: Figure, lead: Figure, lag: Figure, a: Figure, b: Figure): Figure {
+  const out = [...base];
+  const ha = handHeights(a);
+  const hb = handHeights(b);
+  const freeFar = Math.min(ha.far, hb.far) > 18;
+  const freeNear = Math.min(ha.near, hb.near) > 18;
+  const free = freeFar && freeNear;
+  if (free) {
+    out[0] = lead[0];
+    if (lead.length > 10) out[10] = lead[10];
+  }
+  out[1] = lag[1];
+  if (freeFar) [out[2], out[3]] = [lag[2], lag[3]];
+  if (freeNear) [out[4], out[5]] = [lag[4], lag[5]];
+  return out;
+}
+
+/** Interpolation between two keyframes with lead and lag: the parts start apart and arrive together. */
+function humanLerp(a: Figure, b: Figure, k: number, frontal: boolean, spread = 0.09): Figure {
+  const base = lerpFigure(a, b, minJerk(k), frontal);
+  if (spread <= 0) return base;
+  const lead = lerpFigure(a, b, minJerk(k / (1 - spread)), frontal);
+  const lag = lerpFigure(a, b, minJerk((k - spread) / (1 - spread)), frontal);
+  return overlap(base, lead, lag, a, b);
+}
+
+/**
+ * A rep the way a person does it, not a metronome: a short settle at each end position, a
+ * minimum-jerk stroke between them, and a tempo that breathes a few percent from rep to rep.
+ */
+function humanLoop(fr: Figure[], t: number, period: number, frontal = false): Figure {
+  if (fr.length === 1) return fr[0];
+  const drift = 0.035 * Math.sin((2 * Math.PI * t) / (period * 3.3)) + 0.02 * Math.sin((2 * Math.PI * t) / (period * 5.7) + 1);
+  const u = ((((t / period + drift) % 1) + 1) % 1) * fr.length;
+  const i = Math.floor(u);
+  // hold ~12% of each stroke at its starting position (a beat at the top and at the bottom)
+  const k = clamp01((u - i - 0.12) / 0.88);
+  return humanLerp(fr[i], fr[(i + 1) % fr.length], k, frontal, period / fr.length < 0.7 ? 0.04 : 0.09);
+}
+
+/**
+ * Nobody stands with arms locked like a mannequin: an arm hanging or reaching dead straight gets a
+ * soft elbow, fading out as the hand nears the floor (a straight arm bearing weight stays straight).
+ * Side views only, where the elbow's bend direction is known.
+ */
+function relax(f: Figure, frontal: boolean): Figure {
+  if (frontal || f.length < 10) return f;
+  const out = [...f];
+  const h = handHeights(f);
+  for (const [ua, fa, hh] of [[2, 3, h.far], [4, 5, h.near]] as const) {
+    const bend = Math.abs(((out[fa] - out[ua] + 540) % 360) - 180);
+    const soft = clamp01(1 - bend / 18) * clamp01((hh - 15) / 25);
+    out[fa] += 8 * soft;
+  }
+  return out;
+}
+
 export interface FigureFrame {
   fig: Figure;
   breath: number;
+  /** Seconds since the session started (continuous): drives breathing and idle motion. */
+  t?: number;
+  /** 0…1 effort of what is being done now. */
+  effort?: number;
   /** 3D only: body turn (0 profile, 90 facing the camera), camera orbit and tilt, in degrees. */
   yaw?: number;
   orbit?: number;
   elev?: number;
   /** 3D only: draw a wall behind the back (wall sit). */
   wall?: boolean;
+  /** 3D only: the back heel stays on the mat (warriors, triangle). */
+  heelDown?: boolean;
 }
+
+/**
+ * Standing poses where the back heel stays down on the mat (warriors, triangle, side angle, pyramid),
+ * unlike a lunge, whose back heel is lifted: the drawing alone can't tell them apart.
+ */
+export const heelDown = (m: Move | undefined) => {
+  if (!m) return false;
+  const n = `${m.id} ${m.name.en ?? ''}`;
+  return /warrior(?!\s*(3|iii))|triangle|side ?angle|pyramid|trikon|parsvako|parsvott|virabhadrasana(?!\s*iii)/i.test(n) && !/lunge|crescent|runner/i.test(n);
+};
 
 /** Exercises done leaning on a wall. */
 export const needsWall = (m: Move | undefined) => !!m && (/wall/i.test(m.id) || /wall/i.test(m.name.en ?? ''));
@@ -48,23 +140,31 @@ export const isFloorPose = (f: Figure) => {
 };
 
 /**
- * Camera for an exercise, the way a filmed class is shot: mostly three-quarter front views
- * (rarely a strict profile), a different angle for each exercise like a cut between cameras,
- * higher and looking down for floor work, and a slow drift during long holds.
+ * The camera works the way Down Dog films its classes: one camera that never moves, a little to
+ * the left of straight-on at about chest height, the mat running across the frame. Nothing cuts
+ * between exercises; it is the teacher who turns on the mat (see turnFor). Only the framing
+ * (distance) follows the body, and that is smoothed in the renderer.
  */
-export function cameraFor(segIdx: number, f: Figure, yaw: number, t = 0, duration = 0): { orbit: number; elev: number } {
-  const floor = isFloorPose(f);
-  // profile poses: 25–60° towards the front; poses facing the camera: front or slightly off
-  const angles = yaw > 45 ? [0, 18, -18, 28] : floor ? [35, 50, 25, 60] : [40, 25, 55, 32];
-  const base = angles[segIdx % angles.length];
-  const drift = duration >= 12 ? 9 * Math.sin((2 * Math.PI * t) / 24) : 0;
-  return { orbit: base + drift, elev: floor ? 24 : 9 };
+export const CAMERA = { orbit: 14, elev: 8 } as const;
+export function cameraFor(_segIdx: number, _f: Figure, _yaw: number, _t = 0, _duration = 0): { orbit: number; elev: number } {
+  return { orbit: CAMERA.orbit, elev: CAMERA.elev };
+}
+
+/**
+ * How the teacher stands on the mat relative to the fixed camera: exercises that move out to the
+ * sides face the camera; work on the feet is done turned three-quarters towards it (the camera sees
+ * the front and the profile at once); floor work lies along the mat, seen almost from the side.
+ */
+export function turnFor(m: Move | undefined, f: Figure): number {
+  const y = yawFor(m);
+  if (y > 45) return y;
+  return isFloorPose(f) ? 10 : 35;
 }
 
 /** View for still pictures (thumbnails, previews). */
 export const stillView = (m: Move | undefined, f: Figure) => {
-  const yaw = yawFor(m);
-  return { yaw, ...cameraFor(0, f, yaw), wall: needsWall(m) };
+  const yaw = turnFor(m, f);
+  return { yaw, ...cameraFor(0, f, yaw), wall: needsWall(m), heelDown: heelDown(m) };
 };
 
 /** Figure to draw at `segElapsed` seconds into segment `idx`, with a smooth transition from the previous segment. */
@@ -85,18 +185,18 @@ function restFrames(session: Session, idx: number): Figure[] {
 }
 
 /** Keyframes, body turn and props of a segment as the main view shows it. */
-function segView(session: Session, idx: number): { fr: Figure[]; yaw: number; wall: boolean } | null {
+function segView(session: Session, idx: number): { fr: Figure[]; yaw: number; wall: boolean; heelDown: boolean } | null {
   const seg = session.segments[idx];
   if (!seg) return null;
   if (seg.kind === 'rest') {
     // cross-legged is drawn from the side (the knees open sideways); standing faces the camera
     const fr = restFrames(session, idx);
-    return { fr, yaw: fr === SEATED_REST ? 0 : 90, wall: false };
+    return { fr, yaw: fr === SEATED_REST ? 10 : 90, wall: false, heelDown: false };
   }
   const fr = frames(seg);
   if (!fr) return null;
   const m = getMove(seg.moveId);
-  return { fr, yaw: yawFor(m), wall: needsWall(m) };
+  return { fr, yaw: turnFor(m, fr[0]), wall: needsWall(m), heelDown: heelDown(m) };
 }
 
 const periodOf = (seg: Segment) => (seg.kind === 'rest' ? 8 : (seg.repSeconds ?? 4));
@@ -190,56 +290,180 @@ function transitionPath(a: Figure, b: Figure): Figure[] {
   return coarse.slice(1).reduce<Figure[]>((p, nxt) => [...p, ...handsOrder(p[p.length - 1], nxt).slice(1)], [a]);
 }
 
-/** Position `k` (0…1) along a list of keyframes, spending the same time on each leg. */
-function alongPath(path: Figure[], k: number, frontal = false): Figure {
-  if (path.length === 2) return lerpFigure(path[0], path[1], k, frontal);
-  const n = path.length - 1;
-  const u = Math.min(n - 1e-6, k * n);
-  const i = Math.floor(u);
-  return lerpFigure(path[i], path[i + 1], u - i, frontal);
+/**
+ * How far a body travels between two poses: the largest joint turn (degrees), measured along the way
+ * the joints really go (knees and hips turn the anatomical way, which can be the long way round).
+ */
+const span = (a: Figure, b: Figure) => {
+  let prev = a;
+  const travel = new Array(10).fill(0);
+  for (let j = 1; j <= 6; j++) {
+    const p = lerpFigure(a, b, j / 6);
+    for (let i = 0; i < 10; i++) travel[i] += Math.abs(((p[i] - prev[i] + 540) % 360) - 180);
+    prev = p;
+  }
+  return Math.max(12, ...travel);
+};
+
+/**
+ * Position `k` (0…1) along a list of keyframes. Each leg gets time in proportion to how far the
+ * body moves on it (a small adjustment is quick, rolling up to sit takes longer), and the parts
+ * of the body overlap inside each leg; `k` itself arrives already eased by the caller.
+ */
+function alongPath(path: Figure[], k: number, frontal = false, fromFrontal = frontal, toFrontal = frontal): Figure {
+  if (path.length === 2) return humanLerp(path[0], path[1], k, frontal);
+  k = minJerk(k);
+  // where each leg starts and ends along k (legs timed by how far the joints travel)
+  const w = path.slice(1).map((p, i) => span(path[i], p));
+  const total = w.reduce((x, y) => x + y, 0);
+  const b = [0];
+  for (const x of w) b.push(b[b.length - 1] + x / total);
+  // each leg is interpolated the way its own pose is drawn: a pose facing the camera mirrors the far
+  // limbs, and interpolating into it the profile way lets a moving arm cross the joint's wrap and flip
+  const legFrontal = (j: number) => (j === w.length - 1 ? toFrontal : j === 0 ? fromFrontal : frontal);
+  const leg = (j: number, kk: number) => lerpFigure(path[j], path[j + 1], clamp01((kk - b[j]) / (b[j + 1] - b[j])), legFrontal(j));
+  // a body passes near the stops without halting or turning on the spot: around each stop the leg
+  // arriving there and the leg leaving it are blended. Each stays within its own range (the arriving
+  // one holds the stop once there, the leaving one waits at it until then), so both are close to the
+  // stop pose and the blend never has to choose between two ways round.
+  for (let j = 1; j < b.length - 1; j++) {
+    const r = 0.35 * Math.min(b[j] - b[j - 1], b[j + 1] - b[j]);
+    if (Math.abs(k - b[j]) < r) {
+      const u = (k - (b[j] - r)) / (2 * r);
+      const sm = u * u * (3 - 2 * u);
+      const A = leg(j - 1, k);
+      const B = leg(j, k);
+      return A.map((x, i) => x + ((((B[i] ?? 0) - x + 540) % 360) - 180) * sm);
+    }
+  }
+  let j = 0;
+  while (j < w.length - 1 && k > b[j + 1]) j++;
+  return leg(j, k);
 }
 
+const startsCache = new WeakMap<Session, number[]>();
+const startOf = (session: Session, idx: number) => {
+  let o = startsCache.get(session);
+  if (!o) startsCache.set(session, (o = offsets(session)));
+  return o[idx] ?? 0;
+};
+
+/**
+ * The pose actually drawn: a short weighted average over ±60 ms of the animation (a low-pass filter).
+ * Keyframes, transitions and segment changes are each continuous, but where two of them meet the
+ * speed can change in a single frame, which the eye reads as a jolt; a real body never does that.
+ * Samples cross segment boundaries, so the change from one exercise to the next is smoothed too.
+ */
+const FILTER: [number, number][] = [[-0.06, 1], [-0.03, 2], [0, 3], [0.03, 2], [0.06, 1]];
 export function figureAt(session: Session, idx: number, segElapsed: number): FigureFrame | null {
+  const centre = figureAtCore(session, idx, segElapsed);
+  if (!centre) return null;
+  const offs = startsCache.get(session) ?? (startOf(session, 0), startsCache.get(session)!);
+  const T = offs[idx] + segElapsed;
+  const samples = FILTER.map(([dt, w]) => {
+    const tt = Math.max(0, T + dt);
+    const i = indexAt(offs, tt);
+    return [dt === 0 ? centre : figureAtCore(session, i, tt - offs[i]), w] as const;
+  });
+  // poses can carry optional trailing values (back curve, side-lying, leg opening); a missing one is 0,
+  // as in the interpolation, so every sample always counts and the weights never jump
+  const n = Math.max(...samples.map(([f]) => f?.fig.length ?? 0));
+  const fig = Array.from({ length: n }, (_, j) => centre.fig[j] ?? 0);
+  const acc = fig.map(() => 0);
+  let yaw = 0, orbit = 0, elev = 0, wsum = 0;
+  for (const [f, w] of samples) {
+    if (!f) continue;
+    // angles averaged as differences from the centre sample (no wrap-around at ±180°)
+    fig.forEach((c, j) => (acc[j] += w * ((((f.fig[j] ?? 0) - c + 540) % 360) - 180)));
+    yaw += w * ((f.yaw ?? 0) - (centre.yaw ?? 0));
+    orbit += w * ((f.orbit ?? 0) - (centre.orbit ?? 0));
+    elev += w * ((f.elev ?? 0) - (centre.elev ?? 0));
+    wsum += w;
+  }
+  return { ...centre, fig: fig.map((x, j) => x + acc[j] / wsum), yaw: (centre.yaw ?? 0) + yaw / wsum, orbit: (centre.orbit ?? 0) + orbit / wsum, elev: (centre.elev ?? 0) + elev / wsum };
+}
+
+function figureAtCore(session: Session, idx: number, segElapsed: number): FigureFrame | null {
+  const f = figureAtRaw(session, idx, segElapsed);
+  if (!f) return null;
   const seg = session.segments[idx];
-  const v = segView(session, idx);
-  if (!seg || !v) return null;
-  const target = loop(v.fr, segElapsed, periodOf(seg), v.yaw > 45);
-  const breath = (Math.sin((2 * Math.PI * segElapsed) / 9) + 1) / 2;
-  const cam = cameraFor(idx, v.fr[0], v.yaw, segElapsed, seg.duration);
-  // transition from previous pose (body, facing and camera glide together)
+  const prev = session.segments[idx - 1];
+  // effort glides into the new exercise over a few seconds (breathing doesn't switch instantly)
+  const effort = prev ? prev.intensity + (seg.intensity - prev.intensity) * clamp01(segElapsed / 4) : seg.intensity;
+  return { ...f, fig: relax(f.fig, (f.yaw ?? 0) > 45), t: startOf(session, idx) + segElapsed, effort: seg.kind === 'rest' ? Math.max(0.15, effort * 0.8) : effort };
+}
+
+
+type Plan = { path: Figure[]; tr: number; atK: number; prevYaw: number; prevCam: { orbit: number; elev: number } };
+const plans = new WeakMap<Session, Map<number, Plan | null>>();
+
+/**
+ * How the body gets from the previous exercise into this one: the stops on the way and how long it
+ * takes. Decided once per segment from where the last exercise ended and where this one starts —
+ * deciding it every frame from the moving exercise made the route (and its length) switch whenever
+ * that pose crossed a threshold, and the body jumped from one route to the other.
+ */
+function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number }): Plan | null {
+  let byIdx = plans.get(session);
+  if (!byIdx) plans.set(session, (byIdx = new Map()));
+  if (byIdx.has(idx)) return byIdx.get(idx)!;
+  const seg = session.segments[idx];
   let prevFig: Figure | null = null;
   let prevYaw = v.yaw;
-  let prevCam = cam;
+  let prevCam = cameraFor(idx, v.fr[0], v.yaw);
   let prevSide: Segment['side'] | undefined;
   for (let j = idx - 1; j >= 0 && !prevFig; j--) {
     const ps = session.segments[j];
     const pv = segView(session, j);
     if (pv) {
-      prevFig = loop(pv.fr, ps.duration, periodOf(ps), pv.yaw > 45);
+      prevFig = humanLoop(pv.fr, ps.duration, periodOf(ps), pv.yaw > 45);
       prevYaw = pv.yaw;
       prevCam = cameraFor(j, pv.fr[0], pv.yaw, ps.duration, ps.duration);
       prevSide = ps.side;
     }
   }
+  if (!prevFig) {
+    byIdx.set(idx, null);
+    return null;
+  }
+  const start = v.fr[0];
   // getting up from the floor or down to it goes through the positions a person passes through;
   // turning between a side view and facing the camera (or switching sides of a pose that faces
   // the camera) while on the feet goes back to standing, turns there, and goes on
   const hipHigh = (f: Figure) => { const sk = skeleton(f); return Math.max(...Object.values(sk).map((p) => p.y)) - sk.hip.y > 55; };
   const switching = v.yaw > 45 && prevSide !== seg.side && !!prevSide && !!seg.side;
-  const turning = prevFig && (Math.abs(prevYaw - v.yaw) > 30 || switching);
-  const path = !prevFig ? [] : turning && level(prevFig) !== 'supine' && (level(prevFig) === 'stand' || level(target) === 'stand' || (switching && hipHigh(prevFig) && hipHigh(target)))
-    ? [...transitionPath(prevFig, STAND), ...transitionPath(STAND, target).slice(1)]
-    : transitionPath(prevFig, target);
+  const turning = Math.abs(prevYaw - v.yaw) > 30 || switching;
+  const path = turning && level(prevFig) !== 'supine' && (level(prevFig) === 'stand' || level(start) === 'stand' || (switching && hipHigh(prevFig) && hipHigh(start)))
+    ? [...transitionPath(prevFig, STAND), ...transitionPath(STAND, start).slice(1)]
+    : transitionPath(prevFig, start);
   const tr = path.length > 3 ? Math.min(3.2, seg.duration * 0.6) : path.length > 2 ? Math.min(2.8, seg.duration * 0.5) : Math.min(2.2, seg.duration * 0.35);
-  if (prevFig && segElapsed < tr) {
-    const k = ease(segElapsed / tr);
-    const mix = (x: number, y: number) => x + (y - x) * k;
-    // the body turns while standing at the stop, not while it bends
-    const at = path.indexOf(STAND);
-    const kt = at > 0 ? Math.min(1, Math.max(0, (k - at / (path.length - 1) + 0.12) / 0.24)) : k;
-    return { fig: alongPath(path, k, prevYaw > 45 && v.yaw > 45), breath, yaw: prevYaw + (v.yaw - prevYaw) * kt, orbit: mix(prevCam.orbit, cam.orbit), elev: mix(prevCam.elev, cam.elev), wall: v.wall };
+  const at = path.indexOf(STAND);
+  const w = path.slice(1).map((p, i) => span(path[i], p));
+  const atK = at > 0 ? w.slice(0, at).reduce((x, y) => x + y, 0) / w.reduce((x, y) => x + y, 0) : 0;
+  const plan = { path, tr, atK, prevYaw, prevCam };
+  byIdx.set(idx, plan);
+  return plan;
+}
+
+function figureAtRaw(session: Session, idx: number, segElapsed: number): FigureFrame | null {
+  const seg = session.segments[idx];
+  const v = segView(session, idx);
+  if (!seg || !v) return null;
+  const target = humanLoop(v.fr, segElapsed, periodOf(seg), v.yaw > 45);
+  const breath = (Math.sin((2 * Math.PI * segElapsed) / 9) + 1) / 2;
+  const cam = cameraFor(idx, v.fr[0], v.yaw, segElapsed, seg.duration);
+  const plan = planOf(session, idx, v);
+  if (plan && segElapsed < plan.tr) {
+    const k = segElapsed / plan.tr;
+    const ke = minJerk(k);
+    const mix = (x: number, y: number) => x + (y - x) * ke;
+    // the body turns while standing at the stop, not while it bends (legs are timed by distance)
+    const kt = plan.atK > 0 ? minJerk((k - plan.atK + 0.12) / 0.24) : ke;
+    // the route is fixed; only its last point is the exercise as it is moving right now
+    const path = [...plan.path.slice(0, -1), target];
+    return { fig: alongPath(path, k, plan.prevYaw > 45 && v.yaw > 45, plan.prevYaw > 45, v.yaw > 45), breath, yaw: plan.prevYaw + (v.yaw - plan.prevYaw) * kt, orbit: mix(plan.prevCam.orbit, cam.orbit), elev: mix(plan.prevCam.elev, cam.elev), wall: v.wall, heelDown: v.heelDown };
   }
-  return { fig: target, breath, yaw: v.yaw, ...cam, wall: v.wall };
+  return { fig: target, breath, yaw: v.yaw, ...cam, wall: v.wall, heelDown: v.heelDown };
 }
 
 /** During a rest: the exercise coming next, playing on a loop in the corner preview. */
@@ -252,7 +476,7 @@ export function nextPreviewAt(session: Session, idx: number, segElapsed: number)
   const fr = next && frames(next);
   if (!m || !fr) return null;
   const view = stillView(m, fr[0]);
-  return { fig: loop(fr, segElapsed, periodOf(next)), breath: 0.5, ...view, orbit: view.orbit + 6 * Math.sin(segElapsed / 3), wall: needsWall(m) };
+  return { fig: loop(fr, segElapsed, periodOf(next)), breath: 0.5, ...view, wall: needsWall(m) };
 }
 
 export function offsets(s: Session) {

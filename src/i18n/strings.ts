@@ -342,6 +342,22 @@ export const STRINGS = {
   syncPending: ['Modifiche in attesa di caricamento', 'Changes waiting to upload', 'Cambios pendientes de subir', 'Modifications en attente d\'envoi', 'Änderungen warten auf Upload', 'Alterações aguardando envio'],
   googleNotConfigured: ['Accesso con Google non ancora configurato in questa versione dell\'app.', 'Google sign-in is not configured in this build of the app yet.', 'El inicio de sesión con Google aún no está configurado en esta versión de la app.', 'La connexion Google n\'est pas encore configurée dans cette version de l\'app.', 'Die Google-Anmeldung ist in dieser App-Version noch nicht eingerichtet.', 'O login com Google ainda não está configurado nesta versão do app.'],
   googleUnsupported: ['Accesso con Google non disponibile in questa versione: usa l\'app web o mobile.', 'Google sign-in is not available in this version: use the web or mobile app.', 'El inicio de sesión con Google no está disponible en esta versión: usa la app web o móvil.', 'La connexion Google n\'est pas disponible dans cette version : utilise l\'app web ou mobile.', 'Die Google-Anmeldung ist in dieser Version nicht verfügbar: Nutze die Web- oder Mobil-App.', 'O login com Google não está disponível nesta versão: use o app web ou móvel.'],
+  // Down Dog–style intro, player and account menu
+  yourPractice: ['La tua pratica', 'Your practice', 'Tu práctica', 'Ta pratique', 'Deine Praxis', 'Sua prática'],
+  nExercises: ['{n} esercizi', '{n} exercises', '{n} ejercicios', '{n} exercices', '{n} Übungen', '{n} exercícios'],
+  nPoses: ['{n} posizioni', '{n} poses', '{n} posturas', '{n} postures', '{n} Haltungen', '{n} posturas'],
+  nMinutes: ['{n} minuti', '{n} minutes', '{n} minutos', '{n} minutes', '{n} Minuten', '{n} minutos'],
+  doneForYou: ['Fatto per te', 'Done for you', 'Lo hemos hecho', 'C\'est fait', 'Für dich erledigt', 'Feito para você'],
+  pickedFrom: ['Abbiamo scelto {n} esercizi tra {m} adatti al tuo livello e alle tue preferenze.', 'We picked {n} exercises out of {m} that fit your level and preferences.', 'Hemos elegido {n} ejercicios entre {m} adecuados a tu nivel y preferencias.', 'Nous avons choisi {n} exercices parmi {m} adaptés à ton niveau et tes préférences.', 'Wir haben {n} aus {m} Übungen gewählt, die zu deinem Level und deinen Vorlieben passen.', 'Escolhemos {n} exercícios entre {m} adequados ao seu nível e preferências.'],
+  exit: ['Esci', 'Exit', 'Salir', 'Quitter', 'Beenden', 'Sair'],
+  hello: ['Ciao!', 'Hi!', '¡Hola!', 'Salut !', 'Hallo!', 'Olá!'],
+  helloName: ['Ciao, {name}!', 'Hi, {name}!', '¡Hola, {name}!', 'Salut, {name} !', 'Hallo, {name}!', 'Olá, {name}!'],
+  accountSyncSub: ['Google Drive, sincronizzazione e backup', 'Google Drive, sync and backup', 'Google Drive, sincronización y copia', 'Google Drive, synchro et sauvegarde', 'Google Drive, Sync und Backup', 'Google Drive, sincronização e backup'],
+  syncSub: ['Server personale, esporta e importa', 'Personal server, export and import', 'Servidor personal, exportar e importar', 'Serveur perso, export et import', 'Eigener Server, Export und Import', 'Servidor pessoal, exportar e importar'],
+  healthSub: ['Health Connect · Apple Salute', 'Health Connect · Apple Health', 'Health Connect · Apple Salud', 'Health Connect · Apple Santé', 'Health Connect · Apple Health', 'Health Connect · Apple Saúde'],
+  localMusicSub: ['I tuoi brani audio', 'Your own audio tracks', 'Tus propias pistas', 'Tes propres morceaux', 'Deine eigenen Titel', 'Suas próprias faixas'],
+  downloadsSub: ['Pratiche salvate per l\'uso offline', 'Practices saved for offline use', 'Prácticas guardadas sin conexión', 'Pratiques enregistrées hors ligne', 'Offline gespeicherte Einheiten', 'Práticas salvas para offline'],
+  castSub: ['Chromecast, AirPlay e schermi esterni', 'Chromecast, AirPlay and external screens', 'Chromecast, AirPlay y pantallas externas', 'Chromecast, AirPlay et écrans externes', 'Chromecast, AirPlay und externe Bildschirme', 'Chromecast, AirPlay e telas externas'],
 } satisfies Record<string, Row>;
 
 export type StrKey = keyof typeof STRINGS;

@@ -10,13 +10,13 @@ import { unlockSpeech } from './audio/voice';
 import { Icon, type IconName } from './components/kit';
 import { Activity } from './screens/Activity';
 import { ChallengeSheet } from './screens/ChallengeSheet';
-import { Offline } from './screens/Offline';
 import { Player } from './screens/Player';
 import { Practice } from './screens/Practice';
 import { Settings } from './screens/Settings';
 import { Tv } from './screens/Tv';
 import { Gallery } from './screens/Gallery';
 import { PoseAudit } from './screens/PoseAudit';
+import { PracticeIntro } from './screens/PracticeIntro';
 
 export type Route = 'practice' | 'activity' | 'account';
 
@@ -42,6 +42,14 @@ export function App() {
   const [route, setRoute] = useState<Route | 'tv' | 'gallery' | 'audit'>(routeFromHash);
   const [session, setSessionRaw] = useState<Session | null>(null);
   const [challengeOpen, setChallengeOpen] = useState(false);
+  // "Your practice" summary between the Start tap and the player
+  const [intro, setIntro] = useState<Session | null>(null);
+  const openIntro = (s: Session) => {
+    unlockAudio();
+    unlockSpeech();
+    window.scrollTo(0, 0);
+    setIntro(s);
+  };
   const setSession = (s: Session | null) => {
     // runs inside the Start tap: unlock sound and speech for iOS/Safari
     if (s) {
@@ -80,6 +88,13 @@ export function App() {
   if (route === 'audit') return <PoseAudit />;
   if (route === 'gallery') return <LangCtx.Provider value={lang}><Gallery /></LangCtx.Provider>;
 
+  if (intro && !session)
+    return (
+      <LangCtx.Provider value={lang}>
+        <PracticeIntro session={intro} onBack={() => setIntro(null)} onStart={() => { setSession(intro); setIntro(null); }} />
+      </LangCtx.Provider>
+    );
+
   if (session)
     return (
       <LangCtx.Provider value={lang}>
@@ -91,14 +106,10 @@ export function App() {
     <LangCtx.Provider value={lang}>
       <div className={`app route-${route}`}>
         <main>
-          {route === 'practice' && <Practice onStart={setSession} openChallenge={() => setChallengeOpen(true)} />}
+          {route === 'practice' && <Practice onStart={openIntro} openChallenge={() => setChallengeOpen(true)} />}
           {route === 'activity' && <Activity openChallenge={() => setChallengeOpen(true)} />}
           {route === 'account' && (
-            <div className="account">
-              <h1 className="page-title">{t('tabAccount')}</h1>
-              <Settings />
-              <Offline onStart={setSession} />
-            </div>
+            <Settings onStart={openIntro} />
           )}
         </main>
         <nav className="tabbar">

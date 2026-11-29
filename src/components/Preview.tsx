@@ -13,7 +13,7 @@ interface Row {
 }
 
 /** Collapse runs of quick flow steps (one breath each) into a single readable row. */
-function rows(segs: Segment[]): Row[] {
+export function rows(segs: Segment[]): Row[] {
   const out: Row[] = [];
   let run: Segment[] = [];
   const label = (s: Segment) => `${s.title}${s.side ? (s.side === 'right' ? ' →' : ' ←') : ''}`;
