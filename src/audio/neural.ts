@@ -1,13 +1,13 @@
 /**
  * Natural voices pre-recorded with Gemini TTS (scripts/tts-generate.ts).
  *
- * public/voice/voices.json lists the recorded voices per language; each voice folder has an
+ * voices.json lists the recorded voices per language; each voice folder has an
  * index.json ({ sentence: clipId }) and one MP3 per sentence. A cue is split into recorded
  * pieces (AtomIndex) and played in sequence; pieces that were never recorded are handed to
  * the device voice, so guidance never goes silent.
  *
- * Clips are served from the app (public/voice) or, when VITE_VOICE_BASE is set, from another
- * host such as the website, and the service worker keeps them for offline use.
+ * Clips are served from the app (/voice/) or, when VITE_VOICE_BASE is set, from another
+ * host such as the website (master copy in media/voice), and the service worker keeps them for offline use.
  */
 import { AtomIndex, type Piece } from './atoms';
 
