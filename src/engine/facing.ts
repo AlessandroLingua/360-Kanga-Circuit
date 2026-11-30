@@ -19,13 +19,13 @@ import type { Move } from './types';
 
 export const SIDEWAYS = new Set([
   // yoga: hips open to the side
-  'warrior2', 'reverseWarrior', 'sideAngle', 'triangle', 'halfMoon', 'goddess', 'prasarita', 'tree',
+  'warrior2', 'reverseWarrior', 'sideAngle', 'triangle', 'halfMoon', 'goddess', 'tree',
   'sidePlank', 'seatedSideBend', 'malasana',
-  'yx_flussoNelGuerriero2', 'yx_rotazioneDelBraccioInPancaLateraleConGinocchioAbbassato', 'yx_oscillazioniInPosizioneSedutaConLeGambeDivaricate',
+  'yx_flussoNelGuerriero2', 'yx_rotazioneDelBraccioInPancaLateraleConGinocchioAbbassato',
   // pilates: side-lying and side-bending work
   'mermaid',
   // hiit: lateral movement
-  'jumpingJacks', 'skaters', 'x_abductorSquats', 'x_sideLungeHold',
+  'jumpingJacks', 'skaters', 'x_sideLungeHold',
 ]);
 
 let byFrames: Map<string, number> | null = null;

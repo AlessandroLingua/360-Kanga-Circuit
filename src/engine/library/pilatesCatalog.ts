@@ -12,11 +12,14 @@ type Family = { frames?: number[][]; from: string[]; position: Position; focus: 
 const c = (en: string, it: string): L10n => ({ en, it });
 
 const F: Record<string, Family> = {
-  hundred: { from: ['hundred'], position: 'supine', focus: ['core'], intensity: 3, level: 1, cue: c('Head and shoulders lifted, legs at a steady angle, pump the arms with the breath.', 'Testa e spalle sollevate, gambe ferme in diagonale, pompa le braccia con il respiro.') },
+  bentKnees: { from: ['yx_posizioneSupinaConGinocchiaPiegate'], position: 'supine', focus: ['core'], intensity: 1, level: 1, cue: c('Rest on your back with knees bent, feet on the mat and arms by your sides.', 'Sdraiati sulla schiena con le ginocchia piegate, i piedi sul tappetino e le braccia lungo i fianchi.') },
+  morningStretch: { from: ['yx_stiramentoMattutino'], position: 'supine', focus: ['flexibility'], intensity: 1, level: 1, cue: c('Reach the arms overhead and lengthen both legs along the mat.', 'Allunga le braccia oltre la testa e distendi entrambe le gambe sul tappetino.') },
+  supineTabletop: { frames: [[-90, -90, 88, 88, 88, 88, 180, 90, 180, 90]], from: [], position: 'supine', focus: ['core'], intensity: 2, level: 1, cue: c('Keep the head down, knees over hips and shins parallel to the mat.', 'Appoggia la testa, tieni le ginocchia sopra le anche e le tibie parallele al tappetino.') },
+  hundred: { from: ['hundred'], position: 'supine', focus: ['core'], intensity: 3, level: 1, cue: c('Head and shoulders lifted, legs held in tabletop, pump the arms with the breath.', 'Testa e spalle sollevate, gambe ferme a tavolino, pompa le braccia con il respiro.') },
   legStretch: { from: ['singleLegStretch'], position: 'supine', focus: ['core'], intensity: 3, level: 1, sided: true, cue: c('Curl up, draw one knee in while the other leg reaches long, switch with control.', 'Solleva il busto, porta un ginocchio al petto mentre l\'altra gamba si allunga, alterna con controllo.') },
   curl: { from: ['crissCross', 'hundred'], position: 'supine', focus: ['core'], intensity: 3, level: 1, cue: c('Exhale to curl the head and shoulders up, ribs soft, and lower slowly.', 'Espira e solleva testa e spalle, costole morbide, e scendi lentamente.') },
   crissCross: { from: ['crissCross'], position: 'supine', focus: ['core', 'twists'], intensity: 3.5, level: 2, sided: true, cue: c('Rotate the ribs toward the bent knee, keeping the pelvis still.', 'Ruota le costole verso il ginocchio piegato tenendo fermo il bacino.') },
-  seatedCurl: { from: ['rollUp'], position: 'seated', focus: ['core', 'spineMobility'], intensity: 3, level: 1, cue: c('Sitting tall, curl the pelvis under and roll back halfway, then return.', 'Seduto alto, arrotola il bacino e scendi a metà, poi torna su.') },
+  seatedCurl: { frames: [[178, 174, 65, 70, 65, 70, 124, 26, 124, 26], [211, 190, 65, 70, 65, 70, 124, 26, 124, 26, 10]], from: [], position: 'seated', focus: ['core', 'spineMobility'], intensity: 3, level: 1, cue: c('Sitting tall, curl the pelvis under and roll back halfway, then return.', 'Seduto alto, arrotola il bacino e scendi a metà, poi torna su.') },
   teaser: { from: ['teaser'], position: 'seated', focus: ['core', 'hipFlexors'], intensity: 4, level: 3, cue: c('Balance in a V, reaching the arms long, and roll down and up with control.', 'In equilibrio a V, braccia lunghe, scendi e risali con controllo.') },
   supineMove: { from: ['doubleLegStretch', 'singleLegStretch'], position: 'supine', focus: ['core', 'hipFlexors'], intensity: 2.8, level: 1, cue: c('Keep the lower back gently anchored while the legs move with control.', 'Tieni la zona lombare appoggiata mentre le gambe si muovono con controllo.') },
   pelvic: { from: ['shoulderBridge'], position: 'supine', focus: ['core', 'lowerBack', 'glutes'], intensity: 2, level: 1, cue: c('Tilt and lift the pelvis slowly, one vertebra at a time.', 'Inclina e solleva il bacino lentamente, una vertebra alla volta.') },
@@ -40,7 +43,7 @@ const F: Record<string, Family> = {
   kneeToArmP: { frames: [[105,110,0,0,0,0,0,-90,0,-90],[98,95,0,0,0,0,0,-90,48,-105,16]], from: [], position: 'kneeling', focus: ['core', 'hipFlexors'], intensity: 2.6, level: 1, sided: true, cue: c('From tabletop, round the back and draw one knee toward the arm, then reach it back.', 'Dal tavolo, arrotonda la schiena e porta un ginocchio verso il braccio, poi riportalo indietro.') },
   pelvicTilt: { frames: [[-92,-90,88,88,88,88,135,45,135,45],[-90,-90,88,88,88,88,135,45,135,45,-8]], from: [], position: 'supine', focus: ['core', 'lowerBack'], intensity: 1.5, level: 1, cue: c('Knees bent, feet down; gently tilt the pelvis to flatten and then arch the lower back.', 'Ginocchia piegate, piedi a terra; inclina piano il bacino schiacciando e poi inarcando la zona lombare.') },
   tricepStand: { frames: [[180,175,165,-110,176,-10,0,0,0,0]], from: [], position: 'standing', focus: ['shoulders'], intensity: 1, level: 1, sided: true, cue: c('One arm up, elbow bent, hand between the shoulder blades; the other hand on the elbow.', "Un braccio in alto, gomito piegato, mano tra le scapole; l'altra mano sul gomito.") },
-  crossArmStand: { frames: [[180,180,70,115,90,90,0,0,0,0,0,0,0,0,0,0,-55,0,0,0,0,0,0,0,0.22]], from: [], position: 'standing', focus: ['shoulders'], intensity: 1, level: 1, sided: true, cue: c('Bring one straight arm across the chest and hug it in with the other forearm.', "Porta un braccio teso davanti al petto e tienilo vicino con l'altro avambraccio.") },
+  crossArmSeated: { frames: [[180,180,70,115,90,90,95,-90,95,-90,0,0,0,55,-75,0,-55,0,0,0,0,0,0,0,0.22]], from: [], position: 'seated', focus: ['shoulders'], intensity: 1, level: 1, sided: true, cue: c('Bring one straight arm across the chest and hug it in with the other forearm.', "Porta un braccio teso davanti al petto e tienilo vicino con l'altro avambraccio.") },
   threadNeedleP: { from: ['threadNeedle'], position: 'kneeling', focus: ['twists', 'shoulders'], intensity: 1.5, level: 1, sided: true, cue: c('From hands and knees slide one arm under the chest and rest the shoulder down.', 'Da quattro zampe fai scivolare un braccio sotto il petto e appoggia la spalla.') },
   saddleP: { from: ['saddle'], position: 'supine', focus: ['quads', 'hipFlexors'], intensity: 1.5, level: 1, cue: c('Recline only as far as the knees allow, the front of the thighs lengthening.', "Scendi indietro solo quanto permettono le ginocchia, allungando l'interno delle cosce.") },
   birdDog: { frames: [[105, 110, 0, 0, 0, 0, 0, -90, 0, -90], [100, 105, 88, 88, 0, 0, 0, -90, -86, -86]], from: ['catStretch'], position: 'kneeling', focus: ['core', 'lowerBack', 'balance'], intensity: 2.8, level: 1, sided: true, cue: c('Reach the opposite arm and leg long, hips level, then draw them in.', 'Allunga braccio e gamba opposti, anche allineate, poi riportali dentro.'), tags: ['wrist'] },
@@ -55,7 +58,7 @@ const F: Record<string, Family> = {
   seated: { from: ['easySeat'], position: 'seated', focus: ['neckUpperBack', 'shoulders'], intensity: 1, level: 1, cue: c('Sit tall and move slowly within an easy range.', 'Siedi alto e muoviti lentamente in un\'ampiezza facile.') },
   swan: { from: ['swan'], position: 'prone', focus: ['backbends', 'lowerBack'], intensity: 2.5, level: 1, cue: c('Face down, lengthen through the crown and lift the chest with the back muscles.', 'A pancia in giù, allunga dalla testa e solleva il petto con i muscoli della schiena.') },
   swim: { from: ['swimming'], position: 'prone', focus: ['lowerBack', 'shoulders', 'glutes'], intensity: 3, level: 2, cue: c('Lift opposite arm and leg, belly gently lifted off the mat.', 'Solleva braccio e gamba opposti, pancia leggermente staccata dal tappetino.') },
-  prone: { from: ['sphinx'], position: 'prone', focus: ['lowerBack'], intensity: 1, level: 1, cue: c('Rest on the belly and let the breath widen the back.', 'Riposa sulla pancia e lascia che il respiro allarghi la schiena.') },
+  prone: { frames: [[90, 92, -83, 65, -83, 65, -90, -90, -90, -90]], from: [], position: 'prone', focus: ['lowerBack'], intensity: 1, level: 1, cue: c('Rest on the belly and let the breath widen the back.', 'Riposa sulla pancia e lascia che il respiro allarghi la schiena.') },
   child: { from: ['child'], position: 'kneeling', focus: ['lowerBack'], intensity: 1, level: 1, cue: c('Hips back to the heels, arms long, forehead down, breathe into the back.', 'Bacino sui talloni, braccia lunghe, fronte giù, respira nella schiena.') },
   puppy: { from: ['child', 'tableTop'], position: 'kneeling', focus: ['shoulders', 'chestOpening'], intensity: 1.5, level: 1, cue: c('Hips over the knees, hands forward, let the chest soften down.', 'Anche sopra le ginocchia, mani avanti, lascia scendere il petto.') },
   stretch: { from: ['kneesToChest'], position: 'supine', focus: ['flexibility', 'lowerBack'], intensity: 1.2, level: 1, cue: c('Ease into the stretch and breathe slowly; no bouncing.', 'Entra piano nell\'allungamento e respira lento; niente molleggi.') },
@@ -76,8 +79,40 @@ const F: Record<string, Family> = {
   legCircles: { from: ['legCircles'], position: 'supine', focus: ['hipOpeners', 'core'], intensity: 2.5, level: 1, sided: true, cue: c('Draw small circles with the leg while the pelvis stays perfectly still.', 'Disegna piccoli cerchi con la gamba mentre il bacino resta immobile.') },
 };
 
+// Variants keep the supports of the base exercise while the named limb moves.
+const curlBack = F.seatedCurl.frames![1];
+const tabletop = YOGA_BY_ID.tableTop.frames[0];
+const feetDown = YOGA_BY_ID.yx_posizioneSupinaConGinocchiaPiegate.frames[0];
+const legsUp = F.supineTabletop.frames![0];
+const supineReach = [-90, -90, 180, 180, 180, 180, 180, 180, 180, 180];
+const curledReach = [-108, -126, 155, 158, 155, 158, 180, 180, 180, 180, 7];
+const variations: Record<string, Family> = {
+  'braccio alzato in tavolo': { ...F.birdDog, frames: [tabletop, [105, 110, 0, 0, 90, 90, 0, -90, 0, -90]], cue: c('Raise one arm, keeping both knees on the mat.', 'Alza un braccio tenendo entrambe le ginocchia sul tappetino.') },
+  'curl da seduti con sollevamento di un braccio': { ...F.seatedCurl, sided: true, frames: [curlBack, [211, 190, 65, 70, 175, 175, 124, 26, 124, 26, 10]], cue: c('Keep the curl and lift one arm overhead.', 'Mantieni il busto inclinato e solleva un braccio sopra la testa.') },
+  'curl da seduti con sollevamento di una gamba': { ...F.seatedCurl, sided: true, frames: [curlBack, [211, 190, 65, 70, 65, 70, 124, 26, 157, 89, 10]], cue: c('Keep the curl and lift one bent leg.', 'Mantieni il busto inclinato e solleva una gamba piegata.') },
+  'curl da supini': { ...F.curl, frames: [feetDown, [-109, -123, 92, 92, 92, 92, ...feetDown.slice(6), 6]] },
+  'curl da supini mani sulle cosce': { ...F.curl, frames: [legsUp, [-109, -123, 127, 130, 127, 130, ...legsUp.slice(6), 6]] },
+  'estensioni da supini': { ...F.curl, frames: [supineReach, curledReach] },
+  'estensioni alternate da supini': { ...F.curl, frames: [supineReach, [-106, -118, 154, 155, 178, 178, 180, 180, 180, 180, 6, 0, 0, 0, 0, 0, 0, 14], supineReach, [-106, -118, 178, 178, 154, 155, 180, 180, 180, 180, 6, 0, 0, 0, 0, 0, 0, -14]] },
+  'tocco del piede in tavolo da supini': { ...F.supineMove, sided: true, frames: [legsUp, [-90, -90, 88, 88, 88, 88, 180, 90, 139, 38]] },
+  'sollevamento di una gamba da supini': { ...F.supineMove, sided: true, frames: [feetDown, [-90, -90, 88, 88, 88, 88, 154, 22, 180, 90]] },
+  'calci con una gamba da supini': { ...F.supineMove, sided: true, frames: [[-90, -90, 88, 88, 88, 88, 90, 90, 90, 90], [-90, -90, 88, 88, 88, 88, 90, 90, 175, 175]] },
+  'stesso braccio stessa gamba da supini': { ...F.supineMove, sided: true, frames: [[-90, -90, 180, 180, 180, 180, 180, 90, 180, 90], [-90, -90, 180, 180, -100, -100, 180, 90, 105, 105]] },
+  'impulsi con le braccia sulla pancia': { ...F.swan, frames: [[103, 108, -83, -83, -83, -83, -90, -90, -90, -90], [103, 108, -101, -101, -101, -101, -90, -90, -90, -90]], cue: c('Keep the chest lifted and pulse the arms beside the hips.', 'Tieni il petto sollevato e muovi le braccia con piccoli impulsi accanto ai fianchi.') },
+  'tavolo': { ...F.quadruped, sided: false, frames: [tabletop], cue: YOGA_BY_ID.tableTop.cue! },
+  'piegamento con le gambe divaricate da seduti': { ...F.fold, from: ['yx_piegamentoConLeGambeDivaricateDaSeduti'] },
+  'piegamento in angolo legato': { ...F.fold, from: ['butterfly'] },
+  'cerchi con i fianchi': { ...F.cat, from: ['yx_cerchiConIFianchiATavolo'], cue: YOGA_BY_ID.yx_cerchiConIFianchiATavolo.cue! },
+  "stiramento dell'anca": { ...F.quadruped, frames: [[101, 94, 3, 2, 3, 2, 0, -90, 40, -70, 0, 0, 0, 15, 10]], cue: F.hipStretch.cue },
+  'mezza rana': { ...F.prone, sided: true, frames: [[90, 92, 85, 85, 85, 85, 75, -80, -90, -90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 75, 58]], cue: F.hipStretch.cue },
+  'lucertola': { ...F.lowLunge, from: ['lizard'], cue: YOGA_BY_ID.lizard.cue! },
+};
+
 /** Names whose movement is specific: checked before every other rule. */
 const SPECIFIC: [RegExp, string][] = [
+  [/^posizione supina con ginocchia piegate$/i, 'bentKnees'],
+  [/^stiramento mattutino$/i, 'morningStretch'],
+  [/^tavolo da supini$/i, 'supineTabletop'],
   [/inclinazione della testa|rotazione del collo da seduti/i, 'neckTiltSeated'],
   [/rotazione della spalla da seduti/i, 'shoulderRollSeated'],
   [/retrazione scapolare/i, 'scapula'],
@@ -90,7 +125,7 @@ const SPECIFIC: [RegExp, string][] = [
   [/mezza sella reclinata|stiramento della coscia da supini/i, 'saddleP'],
   [/allungamento del polpaccio/i, 'downDog'],
   [/^stiramento del tricipite$/i, 'tricepStand'],
-  [/^stiramento del braccio$/i, 'crossArmStand'],
+  [/^stiramento del braccio$/i, 'crossArmSeated'],
 ];
 
 const RULES: [RegExp, string][] = [
@@ -150,7 +185,7 @@ export function buildPilatesCatalog(core: Move[]): Move[] {
   for (const raw of PILATES_CATALOG_NAMES) {
     if (taken.has(norm(raw))) continue;
     taken.add(norm(raw));
-    const fam = F[SPECIFIC.find(([re]) => re.test(raw))?.[1] ?? RULES.find(([re]) => re.test(raw))?.[1] ?? 'seated'];
+    const fam = variations[raw.toLowerCase()] ?? F[SPECIFIC.find(([re]) => re.test(raw))?.[1] ?? RULES.find(([re]) => re.test(raw))?.[1] ?? 'seated'];
     const tpl = fam.frames ? [fam.frames] : (fam.from.map((id) => byId[id]?.frames).filter(Boolean) as number[][][]);
     if (!tpl.length) continue;
     const s = raw.toLowerCase();

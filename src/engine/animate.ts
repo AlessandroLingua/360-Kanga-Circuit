@@ -1,4 +1,4 @@
-import { ease, lerpFigure, mirrorFrontal, skeleton, swapSides } from './figure';
+import { lerpFigure, mirrorFrontal, skeleton, swapSides } from './figure';
 import { FITNESS_BY_ID } from './library/fitness';
 import { YOGA_BY_ID } from './library/yoga';
 import type { Figure, Move, Segment, Session } from './types';
@@ -15,13 +15,6 @@ function frames(seg: Segment): Figure[] | null {
   if (!m) return null;
   const facing = yawFor(m) > 45;
   return m.frames.map((f) => (seg.side === 'left' ? (facing ? mirrorFrontal(f) : swapSides(f)) : f));
-}
-
-function loop(fr: Figure[], t: number, period: number, frontal = false): Figure {
-  if (fr.length === 1) return fr[0];
-  const u = ((t / period) % 1) * fr.length;
-  const i = Math.floor(u);
-  return lerpFigure(fr[i], fr[(i + 1) % fr.length], ease(u - i), frontal);
 }
 
 /** Minimum-jerk profile: how a hand or a limb actually speeds up and slows down between two still points. */
@@ -75,7 +68,7 @@ function humanLerp(a: Figure, b: Figure, k: number, frontal: boolean, spread = 0
  */
 function humanLoop(fr: Figure[], t: number, period: number, frontal = false): Figure {
   if (fr.length === 1) return fr[0];
-  const drift = 0.035 * Math.sin((2 * Math.PI * t) / (period * 3.3)) + 0.02 * Math.sin((2 * Math.PI * t) / (period * 5.7) + 1);
+  const drift = 0.035 * Math.sin((2 * Math.PI * t) / (period * 3.3)) + 0.02 * Math.sin((2 * Math.PI * t) / (period * 5.7));
   const u = ((((t / period + drift) % 1) + 1) % 1) * fr.length;
   const i = Math.floor(u);
   // hold ~12% of each stroke at its starting position (a beat at the top and at the bottom)
@@ -199,7 +192,13 @@ function segView(session: Session, idx: number): { fr: Figure[]; yaw: number; wa
   return { fr, yaw: turnFor(m, fr[0]), wall: needsWall(m), heelDown: heelDown(m) };
 }
 
-const periodOf = (seg: Segment) => (seg.kind === 'rest' ? 8 : (seg.repSeconds ?? 4));
+function periodOf(seg: Segment) {
+  if (seg.kind === 'rest') return 8;
+  // Saved Pilates sessions store the duration of a full breathing phrase.
+  // The Hundred has five arm beats on the inhale and five on the exhale.
+  if (seg.moveId === 'hundred' || seg.moveId === 'px_cento') return Math.max(0.45, Math.min(1, (seg.repSeconds ?? 7) / 10));
+  return seg.repSeconds ?? 4;
+}
 
 /**
  * Body levels: standing (pelvis high), low (sitting, kneeling, on all fours, deep squat) and lying.
@@ -412,14 +411,17 @@ function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number })
   let prevYaw = v.yaw;
   let prevCam = cameraFor(idx, v.fr[0], v.yaw);
   let prevSide: Segment['side'] | undefined;
+  let prevMove: string | undefined;
   for (let j = idx - 1; j >= 0 && !prevFig; j--) {
     const ps = session.segments[j];
     const pv = segView(session, j);
     if (pv) {
-      prevFig = humanLoop(pv.fr, ps.duration, periodOf(ps), pv.yaw > 45);
+      const entry = planOf(session, j, pv)?.tr ?? 0;
+      prevFig = humanLoop(pv.fr, ps.duration - entry, periodOf(ps), pv.yaw > 45);
       prevYaw = pv.yaw;
       prevCam = cameraFor(j, pv.fr[0], pv.yaw, ps.duration, ps.duration);
       prevSide = ps.side;
+      if (ps.kind !== 'rest') prevMove = ps.moveId;
     }
   }
   if (!prevFig) {
@@ -433,9 +435,24 @@ function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number })
   const hipHigh = (f: Figure) => { const sk = skeleton(f); return Math.max(...Object.values(sk).map((p) => p.y)) - sk.hip.y > 55; };
   const switching = v.yaw > 45 && prevSide !== seg.side && !!prevSide && !!seg.side;
   const turning = Math.abs(prevYaw - v.yaw) > 30 || switching;
-  const path = turning && level(prevFig) !== 'supine' && (level(prevFig) === 'stand' || level(start) === 'stand' || (switching && hipHigh(prevFig) && hipHigh(start)))
+  // Keep the feet under the pelvis as the hips hinge. The long back and soft
+  // knees come before the neck releases and the hands settle beside the feet.
+  const saluteFold = seg.kind !== 'rest' && (
+    (prevMove === 'urdhvaHastasana' && seg.moveId === 'uttanasana') ||
+    (prevMove === 'uttanasana' && seg.moveId === 'urdhvaHastasana')
+  );
+  const hinge: Figure = [106, 115, 63, 70, 63, 70, 13, -10, 13, -10];
+  let path = saluteFold ? [prevFig, hinge, start] : turning && level(prevFig) !== 'supine' && (level(prevFig) === 'stand' || level(start) === 'stand' || (switching && hipHigh(prevFig) && hipHigh(start)))
     ? [...transitionPath(prevFig, STAND), ...transitionPath(STAND, start).slice(1)]
     : transitionPath(prevFig, start);
+  // Set the feet down before lifting one knee at a time into tabletop.
+  if (seg.kind !== 'rest' && seg.moveId === 'px_tavoloDaSupini' &&
+      (prevMove === 'px_stiramentoMattutino' || prevMove === 'px_posizioneSupinaConGinocchiaPiegate')) {
+    const feetDown = getMove('px_posizioneSupinaConGinocchiaPiegate')!.frames[0];
+    const oneLegUp = [...feetDown];
+    [oneLegUp[8], oneLegUp[9]] = [start[8], start[9]];
+    path = prevMove === 'px_stiramentoMattutino' ? [prevFig, feetDown, oneLegUp, start] : [prevFig, oneLegUp, start];
+  }
   const tr = path.length > 3 ? Math.min(3.2, seg.duration * 0.6) : path.length > 2 ? Math.min(2.8, seg.duration * 0.5) : Math.min(2.2, seg.duration * 0.35);
   const at = path.indexOf(STAND);
   const w = path.slice(1).map((p, i) => span(path[i], p));
@@ -449,8 +466,8 @@ function figureAtRaw(session: Session, idx: number, segElapsed: number): FigureF
   const seg = session.segments[idx];
   const v = segView(session, idx);
   if (!seg || !v) return null;
-  const target = humanLoop(v.fr, segElapsed, periodOf(seg), v.yaw > 45);
-  const breath = (Math.sin((2 * Math.PI * segElapsed) / 9) + 1) / 2;
+
+  const breath = (Math.sin((2 * Math.PI * (startOf(session, idx) + segElapsed)) / 9) + 1) / 2;
   const cam = cameraFor(idx, v.fr[0], v.yaw, segElapsed, seg.duration);
   const plan = planOf(session, idx, v);
   if (plan && segElapsed < plan.tr) {
@@ -459,10 +476,9 @@ function figureAtRaw(session: Session, idx: number, segElapsed: number): FigureF
     const mix = (x: number, y: number) => x + (y - x) * ke;
     // the body turns while standing at the stop, not while it bends (legs are timed by distance)
     const kt = plan.atK > 0 ? minJerk((k - plan.atK + 0.12) / 0.24) : ke;
-    // the route is fixed; only its last point is the exercise as it is moving right now
-    const path = [...plan.path.slice(0, -1), target];
-    return { fig: alongPath(path, k, plan.prevYaw > 45 && v.yaw > 45, plan.prevYaw > 45, v.yaw > 45), breath, yaw: plan.prevYaw + (v.yaw - plan.prevYaw) * kt, orbit: mix(plan.prevCam.orbit, cam.orbit), elev: mix(plan.prevCam.elev, cam.elev), wall: v.wall, heelDown: v.heelDown };
+    return { fig: alongPath(plan.path, k, plan.prevYaw > 45 && v.yaw > 45, plan.prevYaw > 45, v.yaw > 45), breath, yaw: plan.prevYaw + (v.yaw - plan.prevYaw) * kt, orbit: mix(plan.prevCam.orbit, cam.orbit), elev: mix(plan.prevCam.elev, cam.elev), wall: v.wall, heelDown: v.heelDown };
   }
+  const target = humanLoop(v.fr, segElapsed - (plan?.tr ?? 0), periodOf(seg), v.yaw > 45);
   return { fig: target, breath, yaw: v.yaw, ...cam, wall: v.wall, heelDown: v.heelDown };
 }
 
@@ -476,7 +492,9 @@ export function nextPreviewAt(session: Session, idx: number, segElapsed: number)
   const fr = next && frames(next);
   if (!m || !fr) return null;
   const view = stillView(m, fr[0]);
-  return { fig: loop(fr, segElapsed, periodOf(next)), breath: 0.5, ...view, wall: needsWall(m) };
+  const frontal = view.yaw > 45;
+  const fig = relax(humanLoop(fr, segElapsed, periodOf(next), frontal), frontal);
+  return { fig, breath: 0.5, t: segElapsed, effort: next.intensity, ...view };
 }
 
 export function offsets(s: Session) {
