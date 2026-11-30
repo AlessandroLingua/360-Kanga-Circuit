@@ -6,11 +6,11 @@ Un solo codice (React + TypeScript) gira su:
 
 | Piattaforma | Tecnologia | Comando |
 |---|---|---|
-| Web / PWA installabile | Vite + Service Worker | `npm run dev` · `npm run build` |
-| Android | Capacitor 8 | `npm run android` (apre Android Studio) |
-| iOS / iPadOS | Capacitor 8 | `npm run ios` (apre Xcode) |
-| macOS | Electron | `npm run desktop` · `npm run dist:mac` |
-| Windows | Electron | `npm run dist:win` (installer NSIS) |
+| Web / PWA installabile | Vite + Service Worker | `npm run run -- web` |
+| Android | Capacitor 8 | `npm run run -- android` |
+| iOS / iPadOS | Capacitor 8 | `npm run run -- ios` |
+| macOS | Electron | `npm run run -- desktop` · `npm run dist:mac` |
+| Windows | Electron | `npm run run -- desktop` · `npm run dist:win` |
 
 ## Funzioni
 
@@ -57,8 +57,20 @@ npm install
 ```
 
 ```bash
-npm run dev
+npm run devices
+npm run run
 ```
+
+Esegui i comandi dalla cartella principale. `npm run devices` elenca i dispositivi e gli emulatori rilevati da Capacitor. `npm run run` apre un menu per scegliere la piattaforma. Per Android e iOS, Capacitor chiede quale dispositivo usare quando ne trova più di uno.
+
+Per scegliere direttamente un dispositivo, copia il suo **Target ID** dall'elenco e passalo a `--target`.
+
+```bash
+npm run run -- android --target ID_DEL_DISPOSITIVO
+npm run run -- ios --target ID_DEL_SIMULATORE
+```
+
+Il comando genera la build web, sincronizza la piattaforma scelta, quindi installa e avvia l'app. `npm run android` e `npm run ios` aprono rispettivamente Android Studio e Xcode.
 
 ```bash
 npm test
@@ -68,7 +80,7 @@ npm test
 
 ### Note sulle build native
 
-- **Android**: minSdk 26 (richiesto da Health Connect). Serve un JDK 17–21 per Gradle 8.14. La privacy policy richiesta da Health Connect è in `public/privacypolicy.html`.
-- **iOS**: in Xcode abilita la capability **HealthKit** sul target App. Le stringhe d'uso salute e l'audio in background sono già in `Info.plist`.
+- **Android**: minSdk 26 (richiesto da Health Connect). Usa JDK 21 con Gradle 9.0. Su macOS il comando usa il JDK 21 installato se `JAVA_HOME` non è impostata. La privacy policy richiesta da Health Connect è in `public/privacypolicy.html`.
+- **iOS**: serve Xcode su macOS. Per un dispositivo fisico configura il team di firma in Xcode. Abilita la capability **HealthKit** sul target App. Le stringhe d'uso salute e l'audio in background sono già in `Info.plist`.
 - **Windows** da macOS: `electron-builder --win` può richiedere Wine; in alternativa esegui `npm run dist:win` su Windows.
 - Le build distribuibili per gli store richiedono i tuoi certificati di firma (Apple Developer, Google Play, code signing Windows).

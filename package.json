@@ -8,6 +8,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "run": "node scripts/run.mjs",
+    "devices": "node scripts/run.mjs --list",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "preview": "vite preview",
