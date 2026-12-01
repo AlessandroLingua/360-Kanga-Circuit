@@ -40,6 +40,8 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
   const offs = useMemo(() => offsets(session), [session]);
 
   const [ready, setReady] = useState(false);
+  // waiting for the first tap: the clock, voice and music start only then
+  const [waiting, setWaiting] = useState(true);
   const [paused, setPaused] = useState(false);
   const [idx, setIdx] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -79,9 +81,9 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
       teacher.current = ts[audio.teacherIdx % ts.length] ?? ts[0] ?? null;
       const nv = teacher.current?.neural;
       if (nv) prefetchNeural(session.segments.flatMap((g) => g.cues.map((c) => c.text)), nv.lang, nv.voice);
-      startedAt.current = new Date();
-      clock.current = { base: 0, t0: performance.now(), paused: false };
-      if (session.discipline === 'meditation') m.bell('soft');
+      // ready, but nothing runs until the first tap ("Tap to start"), as in a filmed class
+      clock.current = { base: 0, t0: performance.now(), paused: true };
+      m.pause(true);
       setReady(true);
     });
     let lock: { release: () => Promise<void> } | null = null;
@@ -124,7 +126,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
 
   // main loop
   useEffect(() => {
-    if (!ready || finished) return;
+    if (!ready || finished || waiting) return;
     let raf = 0;
     let lastUi = 0;
     let lastTv = 0;
@@ -189,7 +191,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, offs, ready, finished]);
+  }, [session, offs, ready, finished, waiting]);
 
   // segment start bells for HIIT
   const prevIdx = useRef(-1);
@@ -211,8 +213,19 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, subtitle]);
 
+  const begin = () => {
+    if (!ready || !waiting) return;
+    startedAt.current = new Date();
+    clock.current = { base: 0, t0: performance.now(), paused: false };
+    music.current?.pause(false);
+    if (session.discipline === 'meditation') music.current?.bell('soft');
+    setWaiting(false);
+    wake();
+  };
+
   const togglePause = () => {
     if (!ready) return;
+    if (waiting) return begin();
     const c = clock.current;
     if (c.paused) {
       c.t0 = performance.now();
@@ -261,6 +274,11 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
     addEventListener('keydown', h);
     return () => removeEventListener('keydown', h);
   }, []);
+
+  // while waiting for the first tap, the first pose stands dimmed behind "Tap to start"
+  useEffect(() => {
+    if (ready && waiting) frameRef.current = figureAt(session, 0, 0);
+  }, [ready, waiting, session]);
 
   // ── Down Dog–style chrome: overlay controls that fade out while playing ──
   const [chrome, setChrome] = useState(true);
@@ -355,6 +373,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
       <div
         className={`stage ${seg.kind === 'rest' ? 'rest' : ''}`}
         onClick={() => {
+          if (waiting) return begin();
           if (gear) return setGear(false);
           if (chrome) {
             clearTimeout(hideTimer.current);
@@ -379,12 +398,13 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
         )}
         {showSubs && subtitle && <div className="subtitle">{subtitle}</div>}
         {!ready && <div className="loading-badge">…</div>}
-        {paused && <button className="paused-overlay" onClick={(e) => (e.stopPropagation(), togglePause())} aria-label={t('resume')}><Icon name="play" size={34} /></button>}
+        {ready && waiting && <div className="tap-start">{t('tapToStart')}</div>}
+        {paused && !waiting && <button className="paused-overlay" onClick={(e) => (e.stopPropagation(), togglePause())} aria-label={t('resume')}><Icon name="play" size={34} /></button>}
       </div>
 
       {/* top bar: exit · music/voice balance · music */}
       <div className="pl-top">
-        <button className="pl-exit" onClick={() => (ready ? finish(true) : onExit())}>
+        <button className="pl-exit" onClick={() => (ready && !waiting ? finish(true) : onExit())}>
           <span className="pl-circle"><Icon name="left" size={18} /></span>
           <span>{t('exit')}</span>
         </button>
@@ -413,15 +433,6 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
               <button className={`pl-circle ${pref === 'dislike' ? 'on bad' : ''}`} onClick={() => (pref === 'dislike' ? clearPref(move.id) : dislikeMove(move.id))} title={t('dislikedNote')} aria-pressed={pref === 'dislike'}><Icon name="thumbDown" size={16} /></button>
             </div>
           )}
-          <div className="pl-names">
-            <strong>
-              <span className="pl-move">{isRest ? t('rest') : move ? moveName(move, { lang, sanskrit: false }) : seg.kind === 'breath' || seg.phase === 'timer' ? variantLabel('meditation', session.variant, lang) : seg.title}
-              {seg.side ? ` · ${seg.side === 'right' ? '→' : '←'}` : ''}</span>
-              <span className="pl-seg-time">{fmt(segLeft)}</span>
-            </strong>
-            {move?.sanskrit && <em>{move.sanskrit}</em>}
-            {nextMove && <small>{t('upNext')}: {moveName(nextMove, { lang, sanskrit: false })}</small>}
-          </div>
         </div>
 
         {strip.length > 1 && (
@@ -431,6 +442,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
               return (
                 <button key={f.from} className={`film ${on ? 'on' : ''} ${f.to < idx ? 'done' : ''}`} onClick={() => seek(f.from)} aria-current={on || undefined}>
                   <MoveThumb moveId={f.moveId} className="film-thumb" />
+                  {on && !isRest && <em className="film-time">{fmt(segLeft)}</em>}
                   <span>{f.title}</span>
                 </button>
               );
@@ -464,8 +476,6 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
           <button className="pl-circle" onClick={() => seek(idx + 1)} aria-label={t('next')}><Icon name="right" size={16} /></button>
           <span className="pl-time">{fmt(elapsed)} / {fmt(session.totalSeconds)}</span>
           <span className="pl-spacer" />
-          <button className={`pl-circle ${showSubs ? 'on' : ''}`} onClick={() => setShowSubs(!showSubs)} aria-pressed={showSubs} aria-label={t('subtitles')} title={t('subtitles')}><Icon name="cc" size={16} /></button>
-          <button className="pl-circle" onClick={async () => { const r = await startCast(); if (r === 'window') alert(t('castHelp')); }} aria-label={t('cast')} title={t('cast')}><Icon name="tv" size={16} /></button>
           <button className="pl-circle" onClick={toggleFs} aria-label={t('fullscreen')} title={t('fullscreen')}><Icon name="expand" size={16} /></button>
           <button className={`pl-circle ${gear ? 'on' : ''}`} onClick={() => setGear(!gear)} aria-expanded={gear} aria-label={t('settings')} title={t('settings')}><Icon name="gear" size={16} /></button>
         </div>
@@ -477,6 +487,10 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
             <span>{t('subtitles')}</span>
             <Switch on={showSubs} onChange={setShowSubs} label={t('subtitles')} />
           </div>
+          <button className="pl-pop-row pl-pop-btn" onClick={async () => { const r = await startCast(); if (r === 'window') alert(t('castHelp')); }}>
+            <span>{t('cast')}</span>
+            <Icon name="tv" size={18} />
+          </button>
           <div className="pl-pop-title">{t('music')}</div>
           <div className="pl-genres">
             {(PLAYER_GENRES.includes(audio.genre) ? PLAYER_GENRES : [audio.genre, ...PLAYER_GENRES]).map((g) => (

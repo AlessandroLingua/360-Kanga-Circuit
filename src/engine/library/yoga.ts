@@ -292,7 +292,7 @@ const YOGA_CORE: Move[] = [
     name: n('Seated Twist', 'Torsione seduta', 'Torsión sentada', 'Torsion assise', 'Sitzende Drehung', 'Torção sentada'),
     cue: c('Cross one foot over the opposite knee, inhale to lengthen, exhale to twist from the belly toward the bent knee.', 'Incrocia un piede oltre il ginocchio opposto, inspira e allungati, espira e ruota dall\'addome verso il ginocchio piegato.'),
     short: c('Lengthen, then twist.', 'Allungati, poi ruota.'),
-    focus: ['twists', 'spineMobility', 'lowerBack'], styles: ['vinyasa', 'hatha', 'gentle', 'ashtanga'], frames: [[180, 165, -25, -5, 80, 60, 90, -100, 150, 0, 0, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 45]],
+    focus: ['twists', 'spineMobility', 'lowerBack'], styles: ['vinyasa', 'hatha', 'gentle', 'ashtanga'], frames: [[180, 165, -25, -5, 80, 60, 90, -78, 150, 0, 0, 0, 0, 0, 0, 0, 0, 30, 0, 20, 0, 0, 45]],
   }),
   y({
     id: 'boat', sanskrit: 'Navasana', position: 'seated', level: 2, intensity: 4,
@@ -378,7 +378,8 @@ const YOGA_CORE: Move[] = [
     name: n('Wheel', 'Ruota', 'Rueda', 'Roue', 'Rad', 'Roda'),
     cue: c('Hands by the ears, fingers toward the shoulders, press up through hands and feet into a full backbend.', 'Mani accanto alle orecchie, dita verso le spalle, spingi su mani e piedi in un piegamento completo.'),
     short: c('Press up.', 'Spingi in alto.'),
-    focus: ['backbends', 'chestOpening', 'shoulders', 'armStrength'], styles: ['vinyasa', 'ashtanga'], frames: [[-110, -60, -10, -10, -10, -10, 30, -10, 30, -10, -18]],
+    focus: ['backbends', 'chestOpening', 'shoulders', 'armStrength'], styles: ['vinyasa', 'ashtanga'], // hips the highest point, shoulders low over the hands, arms angled back to the mat
+    frames: [[-55, -20, -40, -40, -40, -40, 30, -10, 30, -10, -18]],
   }),
   y({
     id: 'supineTwist', sanskrit: 'Supta Matsyendrasana', position: 'supine', level: 1, intensity: 1, bilateral: true,
@@ -463,7 +464,8 @@ const YOGA_CORE: Move[] = [
     name: n('Crow', 'Corvo', 'Cuervo', 'Corbeau', 'Krähe', 'Corvo'),
     cue: c('Hands planted, knees high on the backs of the arms, shift the weight forward and lift one foot then the other.', 'Mani ben piantate, ginocchia alte sul retro delle braccia, sposta il peso in avanti e solleva un piede poi l\'altro.'),
     short: c('Lean forward, lift.', 'Sporgiti in avanti, sali.'),
-    focus: ['armBalances', 'armStrength', 'core'], styles: ['vinyasa', 'hatha'], frames: [[66, 78, -8, 2, -8, 2, 75, -72, 75, -72, 10, 0, 0, 28, 20]],
+    focus: ['armBalances', 'armStrength', 'core'], styles: ['vinyasa', 'hatha'], // elbows bent, knees resting on the upper arms, hips up and the feet lifted off the mat
+    frames: [[85, 100, -25, 15, -25, 15, 50, -80, 50, -80, 10, 0, 0, 28, 20]],
   }),
   y({
     id: 'headstand', sanskrit: 'Salamba Sirsasana', position: 'inverted', level: 5, intensity: 4.5,

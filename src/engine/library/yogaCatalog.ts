@@ -134,7 +134,8 @@ const F: Record<string, Family> = {
   // hands under the shoulders behind, knees bent over the feet, hips lifted level: a table facing up
   reverseTable: { frames: [[-90, -118, 0, 0, 0, 0, 90, 0, 90, 0]], from: ['bridge'], position: 'seated', focus: ['shoulders', 'glutes', 'chestOpening'], intensity: 2.5, level: 1, styles: ['vinyasa', 'hatha'], cue: c('Hands behind, knees bent, lift the hips level with the knees and open the chest.', 'Mani dietro, ginocchia piegate, solleva le anche all\'altezza delle ginocchia e apri il petto.') },
   // sitting on the heels (vajrasana): knees and shins on the mat, hands on the thighs
-  kneeling: { frames: [[180, 180, 20, 60, 20, 60, 90, -90, 90, -90]], from: ['easySeat'], position: 'kneeling', focus: ['quads'], intensity: 1, level: 1, styles: MOBILITY, cue: c('Kneel comfortably, sit tall and breathe slowly.', 'In ginocchio comodo, siedi alto e respira lentamente.'), },
+  // knees on the mat in front, shins back along it, the pelvis resting over the heels
+  kneeling: { frames: [[180, 180, 20, 60, 20, 60, 70, -90, 70, -90]], from: ['easySeat'], position: 'kneeling', focus: ['quads'], intensity: 1, level: 1, styles: MOBILITY, cue: c('Kneel comfortably, sit tall and breathe slowly.', 'In ginocchio comodo, siedi alto e respira lentamente.'), },
   prone: { from: ['sphinx'], position: 'prone', focus: ['lowerBack'], intensity: 1, level: 1, styles: FLOOR, cue: c('Rest on the belly and feel the breath press the belly into the floor.', 'Riposa sulla pancia e senti il respiro che spinge la pancia contro il pavimento.') },
   supineRest: { frames: [[-90, -90, 88, 88, 88, 88, 154, 22, 154, 22]], from: [], position: 'supine', focus: ['lowerBack'], intensity: 0.8, level: 1, styles: FLOOR, cue: c('Knees bent, feet on the floor; let the lower back settle and the breath slow.', 'Ginocchia piegate, piedi a terra; lascia appoggiare la zona lombare e rallentare il respiro.') },
 };

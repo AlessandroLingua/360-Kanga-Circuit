@@ -37,15 +37,18 @@ const PILATES_CORE: Move[] = [
   p({ id: 'singleLegStretch', position: 'supine', level: 1, intensity: 3, met: 3.8, focus: ['core'],
     name: n('Single Leg Stretch', 'Allungamento gamba singola', 'Estiramiento de una pierna', 'Étirement d\'une jambe', 'Einbeinige Dehnung', 'Alongamento de uma perna'),
     cue: c('Curl up, draw one knee in and extend the other leg long, switching with control.', 'Solleva il busto, porta un ginocchio al petto e distendi l\'altra gamba, alternando con controllo.'),
-    frames: [[-105, -110, 150, 170, 150, 170, -160, 90, 120, 120], [-105, -110, 150, 170, 150, 170, 120, 120, -160, 90]] }),
+    // hands on the knee drawn in, elbows a little out (index 16: arms opened sideways)
+    frames: [[-105, -110, 100, 140, 100, 140, -160, 90, 120, 120, 0, 0, 0, 0, 0, 0, 15], [-105, -110, 100, 140, 100, 140, 120, 120, -160, 90, 0, 0, 0, 0, 0, 0, 15]] }),
   p({ id: 'doubleLegStretch', position: 'supine', level: 2, intensity: 3.5, met: 4, focus: ['core', 'shoulders'],
     name: n('Double Leg Stretch', 'Allungamento doppia gamba', 'Estiramiento de dos piernas', 'Étirement des deux jambes', 'Doppelte Beindehnung', 'Alongamento duplo'),
     cue: c('Hug the knees in, then extend arms and legs away together, circle the arms and hug back in.', 'Abbraccia le ginocchia, poi distendi braccia e gambe insieme, ruota le braccia e torna ad abbracciare.'),
-    frames: [[-105, -110, 160, 170, 160, 170, -155, 90, -155, 90], [-105, -110, -165, -165, -165, -165, 125, 125, 125, 125]] }),
+    // hands hug the shins, then arms reach back overhead as the legs extend
+    frames: [[-105, -110, 110, 118, 110, 118, -155, 90, -155, 90, 0, 0, 0, 0, 0, 0, 15], [-105, -110, -165, -165, -165, -165, 125, 125, 125, 125, 0, 0, 0, 0, 0, 0, 0]] }),
   p({ id: 'crissCross', position: 'supine', level: 2, intensity: 3.5, met: 4, focus: ['core', 'twists'],
     name: n('Criss-Cross', 'Criss-Cross', 'Criss-Cross', 'Criss-Cross', 'Criss-Cross', 'Criss-Cross'),
     cue: c('Hands behind the head, twist the elbow toward the opposite knee as the other leg extends.', 'Mani dietro la testa, ruota il gomito verso il ginocchio opposto mentre l\'altra gamba si distende.'),
-    frames: [[-110, -110, -150, 170, -150, 170, -160, 90, 120, 120], [-110, -110, -150, 170, -150, 170, 120, 120, -160, 90]] }),
+    // hands behind the head, elbows wide (index 16 opens the upper arms, 21 brings the forearms back in)
+    frames: [[-110, -110, -150, -80, -150, -80, -160, 90, 120, 120, 0, 0, 0, 0, 0, 0, 70, 0, 0, 0, 0, -30], [-110, -110, -150, -80, -150, -80, 120, 120, -160, 90, 0, 0, 0, 0, 0, 0, 70, 0, 0, 0, 0, -30]] }),
   p({ id: 'spineStretch', position: 'seated', level: 1, intensity: 2, met: 2.8, focus: ['spineMobility', 'hamstrings'],
     name: n('Spine Stretch Forward', 'Allungamento della colonna', 'Estiramiento de columna', 'Étirement de la colonne', 'Wirbelsäulendehnung', 'Alongamento da coluna'),
     cue: c('Sit tall with legs apart, exhale and curl forward from the top of the head, then restack the spine.', 'Siedi alto a gambe aperte, espira e arrotolati in avanti dalla testa, poi riallinea la colonna.'),
@@ -61,7 +64,8 @@ const PILATES_CORE: Move[] = [
   p({ id: 'swimming', position: 'prone', level: 2, intensity: 4, met: 4.5, focus: ['lowerBack', 'glutes', 'shoulders'],
     name: n('Swimming', 'Nuoto', 'Natación', 'Nage', 'Schwimmen', 'Natação'),
     cue: c('Lift arms and legs off the mat, flutter opposite arm and leg quickly while breathing steadily.', 'Solleva braccia e gambe, muovi alternati braccio e gamba opposti velocemente respirando regolarmente.'),
-    frames: [[100, 105, 98, 98, 125, 125, -85, -85, -70, -70], [100, 105, 125, 125, 98, 98, -70, -70, -85, -85]] }),
+    // lying on the belly, arms and legs lifted just off the mat (the pelvis stays down)
+    frames: [[95, 100, 98, 98, 115, 115, -95, -95, -85, -85], [95, 100, 115, 115, 98, 98, -85, -85, -95, -95]] }),
   p({ id: 'legCircles', position: 'supine', level: 1, intensity: 2.5, met: 3, focus: ['core', 'hipOpeners'], bilateral: true,
     name: n('Single Leg Circles', 'Cerchi con la gamba', 'Círculos de pierna', 'Cercles de jambe', 'Beinkreise', 'Círculos com a perna'),
     cue: c('One leg to the ceiling, draw small circles keeping the pelvis completely still.', 'Una gamba verso il soffitto, disegna piccoli cerchi mantenendo il bacino immobile.'),
@@ -87,7 +91,7 @@ const PILATES_CORE: Move[] = [
     name: n('Clam', 'Conchiglia', 'Almeja', 'Palourde', 'Muschel', 'Concha'),
     cue: c('Lying on the side with knees bent, open the top knee like a shell, keeping the feet together.', 'Sul fianco con le ginocchia piegate, apri il ginocchio sopra come una conchiglia, piedi uniti.'),
     // side-lying (13 values): hips and knees bent forward, the top knee opens
-    frames: [[-90, -94, 90, 90, -90, -90, 135, 45, 135, 45, 0, 0, 1], [-90, -94, 90, 90, -90, -90, 135, 45, 135, 45, 0, 40, 1]] }),
+    frames: [[-90, -94, 90, 90, -90, -90, 135, 45, 135, 45, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], [-90, -94, 90, 90, -90, -90, 135, 45, 135, 45, 0, 40, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]] }),
   p({ id: 'mermaid', position: 'seated', level: 1, intensity: 1.5, met: 2.5, focus: ['flexibility', 'spineMobility'], bilateral: true,
     name: n('Mermaid', 'Sirena', 'Sirena', 'Sirène', 'Meerjungfrau', 'Sereia'),
     cue: c('Sitting with legs folded to one side, sweep the arm overhead and bend sideways, breathing into the ribs.', 'Seduto con le gambe piegate di lato, porta il braccio sopra la testa e piegati lateralmente, respirando nelle costole.'),
@@ -134,7 +138,8 @@ const HIIT_CORE: Move[] = [
   h({ id: 'mountainClimbers', position: 'armBalance', level: 2, intensity: 5, met: 8, focus: ['core', 'armStrength'],
     name: n('Mountain Climbers', 'Mountain climber', 'Escaladores', 'Grimpeurs', 'Bergsteiger', 'Escalador'),
     cue: c('From plank, drive the knees toward the chest one after the other, hips low and steady.', 'Dal plank, porta le ginocchia al petto una dopo l\'altra, fianchi bassi e stabili.'),
-    frames: [[114, 110, 0, 0, 0, 0, -66, -66, 40, -60], [114, 110, 0, 0, 0, 0, 40, -60, -66, -66]] }),
+    // plank on the hands and one foot, the other knee driven in under the chest and held off the mat
+    frames: [[114, 110, 0, 0, 0, 0, -66, -66, 65, -85], [114, 110, 0, 0, 0, 0, 65, -85, -66, -66]] }),
   h({ id: 'burpee', position: 'standing', level: 3, intensity: 5, met: 10, focus: ['core', 'legStrength', 'armStrength'],
     name: n('Burpee', 'Burpee', 'Burpee', 'Burpee', 'Burpee', 'Burpee'),
     cue: c('Squat, hands down, jump back to plank, jump the feet in and explode up with the arms overhead.', 'Accovacciati, mani a terra, salta indietro in plank, riporta i piedi e salta in alto con le braccia sopra la testa.'),
@@ -166,7 +171,9 @@ const HIIT_CORE: Move[] = [
   h({ id: 'tricepDips', position: 'seated', level: 2, intensity: 4, met: 5, focus: ['armStrength', 'shoulders'],
     name: n('Tricep Dips', 'Dip per tricipiti', 'Fondos de tríceps', 'Dips triceps', 'Trizeps-Dips', 'Mergulho de tríceps'),
     cue: c('Hands behind you, fingers forward, bend the elbows straight back to lower the hips and press up.', 'Mani dietro, dita in avanti, piega i gomiti indietro per abbassare i fianchi e spingi in su.'),
-    frames: [[-150, -160, 0, 0, 0, 0, 95, 0, 95, 0], [-160, -170, -55, 0, -55, 0, 130, 5, 130, 5]] }),
+    // hands under the shoulders and feet flat both on the mat, hips hovering just below the knees,
+    // then the elbows bend straight back and the hips sink (checked: hands and feet reach the floor)
+    frames: [[-125, -135, 0, 0, 0, 0, 110, 0, 110, 0], [-120, -130, -55, 0, -55, 0, 125, 0, 125, 0]] }),
   h({ id: 'shoulderTaps', position: 'armBalance', level: 2, intensity: 4, met: 5.5, focus: ['core', 'shoulders', 'balance'],
     name: n('Plank Shoulder Taps', 'Plank con tocco spalle', 'Plancha con toque de hombro', 'Planche touches d\'épaule', 'Schulter-Taps', 'Prancha com toque no ombro'),
     cue: c('In plank, tap one hand to the opposite shoulder without rocking the hips.', 'In plank, tocca la spalla opposta con una mano senza far oscillare i fianchi.'),

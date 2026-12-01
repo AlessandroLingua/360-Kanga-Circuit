@@ -357,7 +357,8 @@ export function swapSides(f: Figure): Figure {
   if (rest[7]) rest[7] = -rest[7];
   // a crossed leg (figure[19], [20]) stays the crossing one: only the arms change sides
   if (rest[8] || rest[9]) return [t, h, nua, nfa, fua, ffa, fth, fsh, nth, nsh, c, ...rest];
-  // (side-lying extras stay: the body keeps lying on the same side)
+  // Change the supporting side as well as swapping the working limbs.
+  if (rest[1]) rest[1] = -rest[1];
   // legs dropped to one side (figure[15]) go to the other side
   if (rest[4]) rest[4] = -rest[4];
   return [t, h, nua, nfa, fua, ffa, nth, nsh, fth, fsh, c, ...rest];

@@ -86,7 +86,20 @@ const feetDown = YOGA_BY_ID.yx_posizioneSupinaConGinocchiaPiegate.frames[0];
 const legsUp = F.supineTabletop.frames![0];
 const supineReach = [-90, -90, 180, 180, 180, 180, 180, 180, 180, 180];
 const curledReach = [-108, -126, 155, 158, 155, 158, 180, 180, 180, 180, 7];
+function sideLeg(angle: number, opening: number, shin = angle) {
+  return [-90, -94, 78, 20, -135, 38, angle, shin, 94, 94, 0, opening, 1];
+}
+
+const neckRoll = (turn: number, tilt: number) =>
+  [114, 125, -36, 58, -36, 58, -90, -90, -90, -90, -4, 0, 0, 0, 0, 0, 0, turn, tilt];
+
 const variations: Record<string, Family> = {
+  'rotazione del collo sulla pancia': { ...F.prone, frames: [neckRoll(-22, 8), neckRoll(0, 0), neckRoll(22, -8), neckRoll(0, 0)], cue: c('Keep the chest still and gently turn the head from side to side.', 'Tieni fermo il petto e gira dolcemente la testa da un lato all’altro.') },
+  'preparazione posizione sul fianco': { ...F.sideLying, frames: [sideLeg(94, 0)] },
+  'sollevamento e abbassamento sul fianco': { ...F.sideLying, frames: [sideLeg(94, 3), sideLeg(94, 66)] },
+  'sollevamento della gamba con il piede a martello sul fianco': { ...F.sideLying, frames: [sideLeg(94, 3), sideLeg(94, 34)] },
+  'cerchi con le gambe sul fianco': { ...F.legCircles, frames: [sideLeg(103, 17), sideLeg(94, 28), sideLeg(84, 17), sideLeg(94, 6)] },
+  'fire hydrants sul fianco': { ...F.sideLying, frames: [sideLeg(116, 5, 58), sideLeg(116, 41, 58)] },
   'braccio alzato in tavolo': { ...F.birdDog, frames: [tabletop, [105, 110, 0, 0, 90, 90, 0, -90, 0, -90]], cue: c('Raise one arm, keeping both knees on the mat.', 'Alza un braccio tenendo entrambe le ginocchia sul tappetino.') },
   'curl da seduti con sollevamento di un braccio': { ...F.seatedCurl, sided: true, frames: [curlBack, [211, 190, 65, 70, 175, 175, 124, 26, 124, 26, 10]], cue: c('Keep the curl and lift one arm overhead.', 'Mantieni il busto inclinato e solleva un braccio sopra la testa.') },
   'curl da seduti con sollevamento di una gamba': { ...F.seatedCurl, sided: true, frames: [curlBack, [211, 190, 65, 70, 65, 70, 124, 26, 157, 89, 10]], cue: c('Keep the curl and lift one bent leg.', 'Mantieni il busto inclinato e solleva una gamba piegata.') },

@@ -593,3 +593,8 @@ button.challenge-card:hover { border-color: #3a3a40; }
 .acct-foot button { font-weight: 650; color: var(--danger); padding: 0; }
 .acct-foot span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-sheet .setup { padding-bottom: 24px; }
+
+/* player: "tap to start" over the dimmed first pose, countdown in the current exercise card */
+.tap-start { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.42); color: #fff; font-size: clamp(1.5rem, 4vw, 2.3rem); font-weight: 600; cursor: pointer; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
+.film-time { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 0.68rem; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.55); border-radius: 6px; padding: 1px 5px; font-variant-numeric: tabular-nums; }
+.pl-pop-btn { width: 100%; margin-top: 12px; padding: 10px 0 0; border-top: 1px solid var(--line); color: var(--text); }

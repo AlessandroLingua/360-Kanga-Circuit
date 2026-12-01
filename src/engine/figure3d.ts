@@ -401,8 +401,9 @@ export function humanize(f: Figure, sideways = false): Figure {
   // neck: 55° either way from the torso line
   head = torso + within(head, torso, -55, 55);
   if (!sideways) {
-    // knee: the shin swings back from the thigh, 0–155°; elbow: forearm swings forward, 0–150°
-    const knee = (th: number, sh: number) => th - within(th, sh, -4, 155);
+    // knee: the shin swings back from the thigh, 0–162° (a leg folded under on the mat, calf pressed to
+    // the thigh, closes further than an active bend); elbow: forearm swings forward, 0–150°
+    const knee = (th: number, sh: number) => th - within(th, sh, -4, 162);
     const elbow = (ua: number, fa: number) => ua + within(fa, ua, -4, 150);
     fsh = knee(fth, fsh);
     nsh = knee(nth, nsh);
@@ -545,14 +546,26 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
     ahead(far.shin as Seg, shinOut);
   }
   const roll = raw[12] ?? 0;
-  if (roll > 0) {
-    const abd = ((raw[11] ?? 0) * Math.PI) / 180;
-    if (abd) {
-      const Z = new THREE.Vector3(0, 0, 1);
-      const out = (v: THREE.Vector3) => v.clone().applyAxisAngle(Z, -abd).x >= v.clone().applyAxisAngle(Z, abd).x;
-      const s = out(target[far.thigh as Seg]) ? -abd : abd;
-      target[far.thigh as Seg] = target[far.thigh as Seg].clone().applyAxisAngle(Z, s);
-      target[far.shin as Seg] = target[far.shin as Seg].clone().applyAxisAngle(Z, s);
+  if (roll !== 0) {
+    const opening = THREE.MathUtils.degToRad(raw[11] ?? 0);
+    if (opening) {
+      const upperLeg = roll > 0 ? far : near;
+      const thigh = target[upperLeg.thigh as Seg];
+      const shin = target[upperLeg.shin as Seg];
+      const outward = new THREE.Vector3(Math.sign(roll), 0, 0);
+      // A clamshell opens the knee around the hip-to-ankle line, keeping the
+      // heel in place. A straight side lift rotates the whole leg at the hip.
+      const hinged = !!raw[25];
+      const axis = hinged
+        ? thigh.clone().multiplyScalar(rig.bones[CHILD[upperLeg.thigh as Seg]].position.length())
+            .addScaledVector(shin, rig.bones[CHILD[upperLeg.shin as Seg]].position.length())
+        : thigh.clone().cross(outward);
+      if (axis.lengthSq() > 1e-8) {
+        axis.normalize();
+        if (axis.clone().cross(thigh).dot(outward) < 0) axis.negate();
+        thigh.applyAxisAngle(axis, opening);
+        shin.applyAxisAngle(axis, opening);
+      }
     }
     rollQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), (roll * Math.PI) / 2);
     for (const k of Object.keys(target) as Seg[]) target[k] = target[k].clone().applyQuaternion(rollQ);
@@ -650,14 +663,18 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   const thighsOut = [fth, nth].every((th) => Math.abs(Math.abs(within(th, 0, -180, 180)) - 90) < 30);
   // sitting with the knees opened sideways (cross-legged, bound angle): the pelvis is the base, even
   // when the drawing puts the hands lower than the hips
-  const openSeat = thighOut > 20 && thighsOut && Math.abs(within(torso, 0, -180, 180)) > 90;
+  // (not a wide squat, where the knees open the same way but the shins stand down to the feet)
+  const shinsDown = [fsh, nsh].every((sh) => Math.abs(within(sh, 0, -180, 180)) < 35);
+  const openSeat = thighOut > 20 && thighsOut && Math.abs(within(torso, 0, -180, 180)) > 90 && !shinsDown;
   // pressing up on straight arms with the chest lifted (upward dog): the hips hover, only the hands
   // and the tops of the feet bear weight (cobra keeps the elbows bent and the pelvis down)
   const straightArms = Math.abs(within(nua, nfa, -180, 180)) < 20 && Math.abs(within(nua, 0, -180, 180)) < 40;
   const pressUp = straightArms && (onFloor(s2.nHand) || onFloor(s2.fHand)) && Math.abs(Math.abs(within(torso, 0, -180, 180)) - 90) > 30 && Math.abs(within(torso, 0, -180, 180)) < 160;
   // a plank on the forearms or hands: legs continue the trunk in one line and the arms hold it up
   const plankLine = Math.abs(within(nth, torso - 180, -180, 180)) < 10 && (onFloor(s2.nHand) || onFloor(s2.fHand));
-  const seat = !pressUp && !plankLine && (floor2D < 14 || openSeat || (trunkLow && (sideways || thighsOut || flatLeg(fth, fsh, s2.fFoot) || flatLeg(nth, nsh, s2.nFoot))));
+  // (also: the pelvis near the floor with both thighs forward along it, however far the trunk folds
+  // over them — head to knee, seated folds — even when a tucked foot hangs a little lower in the drawing)
+  const seat = !pressUp && !plankLine && (floor2D < 14 || openSeat || (floor2D < 25 && thighsOut && Math.abs(within(torso, 0, -180, 180)) > 60) || (trunkLow && (sideways || thighsOut || flatLeg(fth, fsh, s2.fFoot) || flatLeg(nth, nsh, s2.nFoot))));
   // lying flat: shoulders on the floor with the trunk near horizontal (not bridge or shoulder stand)
   const trunkFlat = Math.abs(Math.abs(within(torso, 0, -180, 180)) - 90) < 30;
   const lying = onFloor(s2.shoulder) && trunkFlat;
@@ -667,7 +684,7 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   // (kneeling upright, as in camel; a plank-like or reclined trunk still lowers itself to the hands)
   const upright = Math.abs(within(torso, 180, -180, 180)) < 60 && (onFloor(s2.nKnee) || onFloor(s2.fKnee));
   const reachOnly = upright && ((!onFloor(s2.nHand) && reaching(nua, nfa, s2.nHand)) || (!onFloor(s2.fHand) && reaching(fua, ffa, s2.fHand)));
-  if (roll > 0.5) {
+  if (Math.abs(roll) > 0.5) {
     const none = () => ({ hand: false, knee: false, foot: false });
     return { aim, reachOnly: false, supports: fixed?.supports ?? ({ Left: none(), Right: none() } as Supports), seat: true, lying: true, headDown: false };
   }
@@ -1185,6 +1202,8 @@ function measure(rig: Rig) {
 let solvedFloor = 0;
 type Solved = { q: THREE.Quaternion[]; root: THREE.Quaternion; floor: number; sup: Supports };
 const solvedCache = new Map<string, Solved>();
+/** For checks: forget solved poses, so the next solve of each pose runs again. */
+export const clearSolveCache = () => solvedCache.clear();
 /** Solving takes a few ms (skin measurements): reps loop through the same poses, so keep them. */
 function solve(rig: Rig, f: Figure, breath: number, yaw: number, heelDown = false): Supports {
   const key = rig.root.uuid + '|' + yaw.toFixed(0) + '|' + breath.toFixed(1) + '|' + (heelDown ? 'H' : '') + f.map((x) => x.toFixed(0)).join(',');
@@ -1210,10 +1229,13 @@ function solve(rig: Rig, f: Figure, breath: number, yaw: number, heelDown = fals
 
 
 /** For checks: the pose the last solve settled on (after its corrections) and how many passes it took. */
-let lastSolve: { fig: Figure; passes: number } = { fig: [], passes: 0 };
+let lastSolve: { fig: Figure; passes: number; seat?: boolean; lying?: boolean } = { fig: [], passes: 0 };
 
 function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
   let fig = f;
+  const sk2 = skeleton(f);
+  // the pelvis low in the drawing (sitting, kneeling back, a deep squat): never a standing fold
+  const seatedDrawing = Math.max(...Object.values(sk2).map((p) => p.y)) - sk2.hip.y < 25;
   let fixed: { supports: Supports; seat: boolean; lying: boolean; headDown: boolean } | undefined;
   let lifted = false;
   // hands put down by the solver (not by the drawing) only reach: the trunk never bends for them
@@ -1221,6 +1243,8 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
   for (let pass = 0; ; pass++) {
     lastSolve = { fig, passes: pass + 1 };
     const { aim, supports, seat, lying, headDown, reachOnly } = pose(rig, fig, breath, yaw, fixed);
+    lastSolve.seat = seat;
+    lastSolve.lying = lying;
     if (pass === 0 && reachOnly) handsAdded = true;
     fixed ??= { supports, seat, lying, headDown };
     // feet flat first (the floor is measured from the soles), and again after the legs move
@@ -1236,7 +1260,7 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
       const low = Math.min(bm.hips, bm.back, bm.head);
       // on the feet only (folds, down dog, squats): the trunk straightens rather than the legs lifting
       const standing = !seat && !lying && (supports.Left.foot || supports.Right.foot) && !supports.Left.knee && !supports.Right.knee;
-      if (standing && low < legFloor - 0.02 && pass < 6) {
+      if (standing && !seatedDrawing && low < legFloor - 0.02 && pass < 6) {
         // standing on the feet (deep folds): the head would go under the mat, so fold a little less
         const up = ((Math.asin(Math.min(1, (legFloor - low) / 0.55)) * 180) / Math.PI) * 1.1;
         const t = fig[0];
@@ -1319,7 +1343,8 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
     // plank and push-ups (hands and balls of the feet down, body roughly level): when the arms fall
     // short, the whole body tilts as one straight line about the feet until the palms are flat, the
     // way someone lowers into a plank, instead of the hands reaching down on their fingertips
-    const plankLike = !dogLike && !seat && !lying && supports.Left.hand && supports.Right.hand && supports.Left.foot && supports.Right.foot && !supports.Left.knee && !supports.Right.knee && Math.abs(within(t, 0, -180, 180)) > 55 && Math.abs(within(t, 0, -180, 180)) < 135;
+    // (one foot is enough: mountain climbers and knee drives keep the other knee under the chest)
+    const plankLike = !dogLike && !seat && !lying && supports.Left.hand && supports.Right.hand && (supports.Left.foot || supports.Right.foot) && !supports.Left.knee && !supports.Right.knee && Math.abs(within(t, 0, -180, 180)) > 55 && Math.abs(within(t, 0, -180, 180)) < 135;
     const { moved, short } = groundHands(rig, solvedFloor, aim, supports, !plankLike && (!dogLike || Math.abs(within(fig[6], f[6], -180, 180)) >= 13));
     if (moved) measure(rig);
     // only the hands on the floor (arm balances): the floor is where the palms are
@@ -1347,9 +1372,14 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
     if (dogLike) return supports;
     // folding further would put the head on the mat: the hands stay as close as they got
     if (regionMin(rig, ['head']).head < solvedFloor + 0.12) return supports;
+    // sitting on the mat in the drawing (a seated twist with a hand behind): the trunk never folds
+    // forward to bring a hand down; the arm reaches as far as it goes
+    if (seatedDrawing) return supports;
     // turn the trunk towards the floor (towards 0° = pointing down) to lower the shoulders, but never
-    // past straight down: a trunk folded beyond that would point back between the legs
-    const tip = Math.min(((short / 0.45) * 180) / Math.PI, Math.abs(t));
+    // past straight down (a trunk folded beyond that would point back between the legs) and at most
+    // 15° deeper than drawn: past that the hands reach on their fingertips, as a stiffer body does
+    const budget = 15 - Math.abs(within(fig[0], f[0], -180, 180));
+    const tip = Math.min(((short / 0.45) * 180) / Math.PI, Math.abs(t), budget);
     if (tip < 0.5) return supports;
     fig = [t > 0 ? t - tip : t + tip, fig[1] + (t > 0 ? -tip : tip), ...fig.slice(2)] as Figure;
   }
@@ -1382,7 +1412,7 @@ export function inspectLimbs(f: Figure, model: FigureModel = 'female', yaw = 0, 
   }
   // the trunk: pitch of each piece (degrees above horizontal), head height above the mat
   const seg = (a: string, b: string) => pitch(wp(B[b]).sub(wp(B[a])));
-  out.trunk = { pelvis: seg('Hips', 'Spine'), lumbar: seg('Spine', 'Spine1'), chest: seg('Spine1', 'Spine2'), upper: seg('Spine2', 'Neck'), headH: +(wp(B.Head).y - solvedFloor).toFixed(2), hipsH: +(wp(B.Hips).y - solvedFloor).toFixed(2), arm: seg('LeftArm', 'LeftHand'), solved: lastSolve.fig.slice(0, 11).map((x) => Math.round(x)), passes: lastSolve.passes };
+  out.trunk = { pelvis: seg('Hips', 'Spine'), lumbar: seg('Spine', 'Spine1'), chest: seg('Spine1', 'Spine2'), upper: seg('Spine2', 'Neck'), headH: +(wp(B.Head).y - solvedFloor).toFixed(2), hipsH: +(wp(B.Hips).y - solvedFloor).toFixed(2), arm: seg('LeftArm', 'LeftHand'), solved: lastSolve.fig.slice(0, 11).map((x) => Math.round(x)), passes: lastSolve.passes, seat: lastSolve.seat, lying: lastSolve.lying };
   return out;
 }
 
