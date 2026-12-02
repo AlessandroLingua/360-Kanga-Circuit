@@ -349,6 +349,8 @@ export const STRINGS = {
   nMinutes: ['{n} minuti', '{n} minutes', '{n} minutos', '{n} minutes', '{n} Minuten', '{n} minutos'],
   doneForYou: ['Fatto per te', 'Done for you', 'Lo hemos hecho', 'C\'est fait', 'Für dich erledigt', 'Feito para você'],
   pickedFrom: ['Abbiamo scelto {n} esercizi tra {m} adatti al tuo livello e alle tue preferenze.', 'We picked {n} exercises out of {m} that fit your level and preferences.', 'Hemos elegido {n} ejercicios entre {m} adecuados a tu nivel y preferencias.', 'Nous avons choisi {n} exercices parmi {m} adaptés à ton niveau et tes préférences.', 'Wir haben {n} aus {m} Übungen gewählt, die zu deinem Level und deinen Vorlieben passen.', 'Escolhemos {n} exercícios entre {m} adequados ao seu nível e preferências.'],
+  halfway: ['A metà', 'Halfway', 'A mitad', 'À mi-chemin', 'Halbzeit', 'Na metade'],
+  nextUpBig: ['Prossimo', 'Next up', 'Siguiente', 'Ensuite', 'Als Nächstes', 'A seguir'],
   tapToStart: ['Tocca per iniziare', 'Tap to start', 'Pulsa para empezar', 'Touche pour commencer', 'Tippen zum Starten', 'Toque para começar'],
   exit: ['Esci', 'Exit', 'Salir', 'Quitter', 'Beenden', 'Sair'],
   hello: ['Ciao!', 'Hi!', '¡Hola!', 'Salut !', 'Hallo!', 'Olá!'],

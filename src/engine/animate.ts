@@ -66,13 +66,33 @@ function humanLerp(a: Figure, b: Figure, k: number, frontal: boolean, spread = 0
  * A rep the way a person does it, not a metronome: a short settle at each end position, a
  * minimum-jerk stroke between them, and a tempo that breathes a few percent from rep to rep.
  */
+/**
+ * Seconds into the rep loop for `t` seconds after the exercise was reached. Down Dog eases into an
+ * exercise: the teacher holds the starting position while it is explained, does the first rep slowly,
+ * then settles into the tempo. For longer exercises: a short hold, then one cycle that speeds up from
+ * half to full tempo. Used both while playing and to know where the previous exercise ended.
+ */
+function loopTime(seg: Segment, t: number): number {
+  if (seg.kind !== 'move' || seg.duration < 20 || !seg.repSeconds) return t;
+  const hold = Math.min(3, seg.duration * 0.08);
+  const ramp = seg.repSeconds;
+  const x = t - hold;
+  if (x <= 0) return 0;
+  if (x < ramp) return 0.5 * x + (0.25 * x * x) / ramp;
+  return 0.75 * ramp + (x - ramp);
+}
+
 function humanLoop(fr: Figure[], t: number, period: number, frontal = false): Figure {
   if (fr.length === 1) return fr[0];
   const drift = 0.035 * Math.sin((2 * Math.PI * t) / (period * 3.3)) + 0.02 * Math.sin((2 * Math.PI * t) / (period * 5.7));
   const u = ((((t / period + drift) % 1) + 1) % 1) * fr.length;
   const i = Math.floor(u);
-  // hold ~12% of each stroke at its starting position (a beat at the top and at the bottom)
-  const k = clamp01((u - i - 0.12) / 0.88);
+  // Move, then hold where the stroke arrives (measured on Down Dog's videos): a stroke takes at most
+  // ~1.8 s however slow the tempo, and the rest of it is spent holding (a pelvic tilt: ~1.6 s up, then
+  // several seconds held); quick strokes keep a ~20% beat at the end (single leg stretch: ~1 s moving,
+  // ~0.3 s pause).
+  const stroke = period / fr.length;
+  const k = clamp01(((u - i) * stroke) / Math.min(stroke * 0.8, 1.8));
   return humanLerp(fr[i], fr[(i + 1) % fr.length], k, frontal, period / fr.length < 0.7 ? 0.04 : 0.09);
 }
 
@@ -104,10 +124,19 @@ export interface FigureFrame {
   yaw?: number;
   orbit?: number;
   elev?: number;
+  /** 3D only: framing tighter than the main shot (< 1), and an id that changes at each camera cut. */
+  zoom?: number;
+  shot?: number;
   /** 3D only: draw a wall behind the back (wall sit). */
   wall?: boolean;
   /** 3D only: the back heel stays on the mat (warriors, triangle). */
   heelDown?: boolean;
+  /** 3D only: yoga and Pilates are taught barefoot, HIIT in trainers. */
+  barefoot?: boolean;
+  /** 3D only: moving between two poses on the floor, the pelvis stays on it. */
+  grounded?: boolean;
+  /** 3D only: the supports change under the body in this stretch (sitting down, rising): it settles gently. */
+  settle?: boolean;
 }
 
 /**
@@ -133,14 +162,67 @@ export const isFloorPose = (f: Figure) => {
 };
 
 /**
- * The camera works the way Down Dog films its classes: one camera that never moves, a little to
- * the left of straight-on at about chest height, the mat running across the frame. Nothing cuts
- * between exercises; it is the teacher who turns on the mat (see turnFor). Only the framing
- * (distance) follows the body, and that is smoothed in the renderer.
+ * The camera is directed the way Down Dog shoots its classes (measured on their videos: shot
+ * lengths, framings, camera heights). A shot is described relative to the body — `rel` is the angle
+ * from straight in front of the teacher (0 = facing the lens, 90 = profile) — so a frontal shot is
+ * frontal whichever way the pose is turned. Every exercise opens on the main shot; in a longer one the
+ * view cuts every ~9–12 s (hard cuts, never a camera swing) to the next shot for that kind of pose:
+ * seated work is filmed from the front, wide then medium then close; floor work from three-quarters
+ * on the head's side and low, nearly at mat level (a down dog from the floor); standing work from
+ * three-quarters, then medium, frontal and side. The camera always stays at body height, never above.
  */
 export const CAMERA = { orbit: 14, elev: 8 } as const;
-export function cameraFor(_segIdx: number, _f: Figure, _yaw: number, _t = 0, _duration = 0): { orbit: number; elev: number } {
-  return { orbit: CAMERA.orbit, elev: CAMERA.elev };
+type Shot = { rel: number; elev: number; zoom: number; push?: number };
+const SHOTS: Record<'seated' | 'floor' | 'standing', Shot[]> = {
+  seated: [
+    { rel: 8, elev: 5, zoom: 1 }, // frontal, whole body
+    { rel: 12, elev: 4, zoom: 0.62 }, // medium, waist up
+    { rel: 35, elev: 5, zoom: 0.9 }, // three-quarter
+    { rel: 6, elev: 3, zoom: 0.5, push: 0.44 }, // close, easing in
+  ],
+  floor: [
+    { rel: 50, elev: 8, zoom: 1 }, // three-quarter on the head's side
+    { rel: 30, elev: 2, zoom: 0.85 }, // low, at mat level
+    { rel: 80, elev: 6, zoom: 0.95 }, // side
+    { rel: 40, elev: 4, zoom: 0.68, push: 0.6 }, // medium, easing in
+  ],
+  standing: [
+    { rel: 42, elev: 7, zoom: 1 }, // three-quarter, whole body
+    { rel: 30, elev: 5, zoom: 0.7 }, // medium
+    { rel: 8, elev: 6, zoom: 0.95 }, // frontal
+    { rel: 78, elev: 6, zoom: 0.95, push: 0.82 }, // side, easing in
+  ],
+};
+const kindOf = (f: Figure): 'seated' | 'floor' | 'standing' => {
+  if (!isFloorPose(f)) return 'standing';
+  // a low pose with the trunk upright (sitting, kneeling) vs lying / on all fours
+  const t = ((((f[0] + 180) % 360) + 360) % 360) - 180;
+  return Math.abs(t) > 140 ? 'seated' : 'floor';
+};
+const toView = (sh: Shot, yaw: number, k: number) => ({
+  // camera orbit 0 looks at a body turned 90° (facing the lens) from straight ahead
+  orbit: 90 - yaw - sh.rel,
+  elev: sh.elev,
+  zoom: sh.push ? sh.zoom + (sh.push - sh.zoom) * k * k * (3 - 2 * k) : sh.zoom,
+});
+export function cameraFor(segIdx: number, f: Figure, yaw: number, t = 0, duration = 0): { orbit: number; elev: number; zoom: number; shot: number } {
+  const kind = kindOf(f);
+  // legs opened wide to the sides (a wide-legged fold, a straddle on the feet): filmed from the front
+  // first, the only view that shows the stance; three-quarters would hide it behind the front leg
+  const wide = kind === 'standing' && (f[13] ?? 0) >= 25;
+  // a seated straddle folding forward (wide-legged seated fold): filmed like seated work, from the front
+  const lean = ((((f[0] + 180) % 360) + 360) % 360) - 180;
+  const wideSeat = kind === 'floor' && (f[13] ?? 0) >= 25 && lean > 60 && lean <= 140;
+  const S = SHOTS[wideSeat ? 'seated' : kind];
+  const list = wide ? [S[2], S[1], S[0], S[3]] : S;
+  const main = { ...toView(list[0], yaw, 0), shot: 0 };
+  if (duration < 18 || t < 4 || duration - t < 3) return main;
+  // shot n runs from `start` for 9–12 s (varied per exercise, like an editor's cut points)
+  const len = 9 + ((segIdx * 7) % 4);
+  const n = Math.floor((t - 4) / len);
+  const sh = list[1 + ((n + segIdx) % (list.length - 1))];
+  const k = Math.min(1, Math.max(0, (t - 4 - n * len) / len));
+  return { ...toView(sh, yaw, k), shot: segIdx * 100 + n + 1 };
 }
 
 /**
@@ -157,7 +239,7 @@ export function turnFor(m: Move | undefined, f: Figure): number {
 /** View for still pictures (thumbnails, previews). */
 export const stillView = (m: Move | undefined, f: Figure) => {
   const yaw = turnFor(m, f);
-  return { yaw, ...cameraFor(0, f, yaw), wall: needsWall(m), heelDown: heelDown(m) };
+  return { yaw, ...cameraFor(0, f, yaw), wall: needsWall(m), heelDown: heelDown(m), barefoot: m?.discipline !== 'hiit' };
 };
 
 /** Figure to draw at `segElapsed` seconds into segment `idx`, with a smooth transition from the previous segment. */
@@ -182,7 +264,13 @@ function segView(session: Session, idx: number): { fr: Figure[]; yaw: number; wa
   const seg = session.segments[idx];
   if (!seg) return null;
   if (seg.kind === 'rest') {
-    // cross-legged is drawn from the side (the knees open sideways); standing faces the camera
+    // As in Down Dog's classes, the rest shows the coming exercise: the teacher demonstrates it,
+    // slowly, in the main view (a rest carries the id of the next move)
+    const next = getMove(seg.moveId);
+    const demo = next && frames(seg);
+    if (next && demo) return { fr: demo, yaw: turnFor(next, demo[0]), wall: needsWall(next), heelDown: heelDown(next) };
+    // with nothing coming (a rest at the end), the teacher waits: cross-legged is drawn from the
+    // side (the knees open sideways); standing faces the camera
     const fr = restFrames(session, idx);
     return { fr, yaw: fr === SEATED_REST ? 10 : 90, wall: false, heelDown: false };
   }
@@ -193,7 +281,8 @@ function segView(session: Session, idx: number): { fr: Figure[]; yaw: number; wa
 }
 
 function periodOf(seg: Segment) {
-  if (seg.kind === 'rest') return 8;
+  // a rest demonstrates the next move at an easy, slow tempo; waiting breathes slowly
+  if (seg.kind === 'rest') return getMove(seg.moveId) ? 3.2 : 8;
   // Saved Pilates sessions store the duration of a full breathing phrase.
   // The Hundred has five arm beats on the inhale and five on the exhale.
   if (seg.moveId === 'hundred' || seg.moveId === 'px_cento') return Math.max(0.45, Math.min(1, (seg.repSeconds ?? 7) / 10));
@@ -210,6 +299,8 @@ const TABLE: Figure = [105, 110, 0, 0, 0, 0, 0, -90, 0, -90];
 // squatting on the feet, hands on the mat in front
 const CROUCH: Figure = [118, 135, 2, 0, 2, 0, 138, -22, 138, -22];
 const SIT_UP: Figure = [175, 175, 40, 80, 40, 80, 100, -60, 100, -60];
+/** Sitting with the knees up and the feet planted, hands on the mat behind: the way up from (or down to) a seat. */
+const KNEES_UP: Figure = [170, 172, -25, -25, -25, -25, 135, -35, 135, -35];
 function handsOnFloor(f: Figure) {
   const s = skeleton(f);
   const floor = Math.max(...Object.values(s).map((p) => p.y));
@@ -240,9 +331,14 @@ function level(f: Figure): 'stand' | 'low' | 'supine' | 'prone' {
   if (hip > 62) return handsDown ? 'low' : 'stand';
   // lying on the back (or the side): trunk pointing back along the floor, shoulders down
   const t = ((((f[0] + 180) % 360) + 360) % 360) - 180;
+  // a deep warrior, lunge or chair still stands: trunk up, on the feet, no knee or hand down
+  const kneeDown = Math.min(floor - s.fKnee.y, floor - s.nKnee.y) < 8;
+  if (Math.abs(t) > 140 && !handsDown && !kneeDown && hip > 30) return 'stand';
   if ((shoulder < 25 && t < -55 && t > -125) || f[12]) return 'supine';
   // on the belly: trunk pointing forward along the floor (the head at the other end of the mat)
-  return shoulder < 25 && t > 55 && t < 125 && hip < 25 ? 'prone' : 'low';
+  // (with the legs out behind: folded forward over legs stretched ahead is sitting, not lying)
+  const thigh = ((((f[6] + 180) % 360) + 360) % 360) - 180;
+  return shoulder < 25 && t > 55 && t < 125 && hip < 25 && thigh * t <= 0 ? 'prone' : 'low';
 }
 
 /**
@@ -250,17 +346,47 @@ function level(f: Figure): 'stand' | 'low' | 'supine' | 'prone' {
  * already look like rolling, folding or lying down); only getting up to standing, or down from it,
  * goes through the stops a body really passes: sit up from lying, crouch on the feet, stand.
  */
+/** The pelvis well off the floor in the drawing (all fours, plank, down dog, bridge). */
+// (measured from the lowest point other than the hands: sitting with the hands planted behind is not raised)
+const raised = (f: Figure) => { const sk = skeleton(f); return Math.max(...Object.entries(sk).filter(([k]) => !/hand/i.test(k)).map(([, p]) => p.y)) - sk.hip.y > 25; };
+/** Stops a path inserts that sit on the mat whatever the drawing looks like (feet sliding forward). */
+const SEATED_STOPS = new WeakSet<Figure>();
+const wrapDeg = (x: number) => ((((x + 180) % 360) + 360) % 360) - 180;
+/** Trunk up or folded forward, both thighs out in front (forward is +90°; a drawing turned the other way, −90°). */
+const sitsUp = (f: Figure) => {
+  const t = wrapDeg(f[0]);
+  if (Math.abs(t) <= 92) return false;
+  // (an upright trunk always has forward at +90°, however its angle is written)
+  const ahead = Math.abs(t) >= 150 ? 90 : Math.sign(t) * 90;
+  // (one knee drawn up high, as in a seated twist, still sits)
+  return [f[6], f[8]].every((th) => Math.abs(wrapDeg(th - ahead)) < 65);
+};
+/** Sitting on the mat: trunk up or folded over the legs, thighs forward. */
+const seatedFig = (f: Figure) => level(f) === 'low' && !raised(f) && sitsUp(f);
+
 function transitionPath(a: Figure, b: Figure): Figure[] {
   // crossed legs (cross-legged, bound angle) open forward into a long-legged sit before anything
   // else, and cross from there: uncrossing straight to another pose sends the feet through the hips
   const crossed = (f: Figure) => (f[14] ?? 0) < -30;
+  // getting up from crossed legs (to stand, or onto the hands with the hips high): plant the feet with
+  // the knees up straight away — no long-legged sit on the way — and the reverse
+  const up = (f: Figure) => level(f) === 'stand' || (raised(f) && handsOnFloor(f));
+  if (crossed(a) && !crossed(b) && up(b)) return [a, ...transitionPath(KNEES_UP, b)];
+  if (crossed(b) && !crossed(a) && up(a)) return [...transitionPath(a, KNEES_UP), b];
   if (crossed(a) !== crossed(b)) {
     const c = crossed(a) ? a : b;
     const stop = [...c];
     stop[6] = stop[8] = 90;
     stop[7] = stop[9] = 90;
     stop[13] = stop[14] = 0;
-    return crossed(a) ? [a, ...transitionPath(stop, b)] : [...transitionPath(a, stop), b];
+    // the feet slide forward along the mat (the shins swing down through the vertical, half open),
+    // never up through the air the short way round
+    const slide = [...c];
+    slide[7] = slide[9] = 0;
+    slide[13] = (c[13] ?? 0) / 2;
+    slide[14] = 0;
+    SEATED_STOPS.add(slide);
+    return crossed(a) ? [a, slide, ...transitionPath(stop, b)] : [...transitionPath(a, stop), slide, b];
   }
   const la = level(a);
   const lb = level(b);
@@ -269,6 +395,8 @@ function transitionPath(a: Figure, b: Figure): Figure[] {
     const via = [SIT_UP, TABLE];
     return la === 'supine' ? [a, ...via, b] : [a, ...via.reverse(), b];
   }
+  // sitting ↔ lying on the back: roll down (or up) through the spine, legs where they are
+  if ((seatedFig(a) && lb === 'supine') || (seatedFig(b) && la === 'supine')) return handsOrder(a, b);
   // turning over between facing the floor and facing the ceiling (all fours ↔ reverse table):
   // sit down in between rather than swinging the trunk through standing
   const turn = (f: Figure) => ((((f[0] + 180) % 360) + 360) % 360) - 180;
@@ -276,17 +404,29 @@ function transitionPath(a: Figure, b: Figure): Figure[] {
     return [...handsOrder(a, SIT_UP), ...handsOrder(SIT_UP, b).slice(1)];
   // from lying on the back onto the hands (all fours, plank) or back down: sit up on the way
   // (only up on the hands and knees or feet: someone already sitting just lies back or rolls up)
-  const raised = (f: Figure) => { const sk = skeleton(f); return Math.max(...Object.values(sk).map((p) => p.y)) - sk.hip.y > 25; };
+  // (from the feet and hands, hips high — down dog, plank — the knees come down to all fours, the body
+  // sits back through a crouch and rolls down from a seat with the knees up; and the reverse)
+  const chainUp = (stops: Figure[]) => stops.slice(1).reduce<Figure[]>((p, nxt) => [...p, ...handsOrder(p[p.length - 1], nxt).slice(1)], [stops[0]]);
+  const onFeet = (f: Figure) => { const sk = skeleton(f); return Math.max(...Object.values(sk).map((p) => p.y)) - sk.hip.y > 50; };
+  if (la === 'supine' && lb === 'low' && handsOnFloor(b) && onFeet(b)) return chainUp([a, KNEES_UP, CROUCH, TABLE, b]);
+  if (lb === 'supine' && la === 'low' && handsOnFloor(a) && onFeet(a)) return chainUp([a, TABLE, CROUCH, KNEES_UP, b]);
   if (la === 'supine' && lb === 'low' && handsOnFloor(b) && raised(b)) return [a, ...handsOrder(SIT_UP, b)];
   if (lb === 'supine' && la === 'low' && handsOnFloor(a) && raised(a)) return [...handsOrder(a, SIT_UP), b];
+  // from sitting up onto the hands with the hips high (all fours, down dog, plank) or back: knees up,
+  // a crouch with the hands down, the knees onto the mat — never long legs swinging under the body
+  const chain = (all: Figure[]) => all.filter((f, i) => i === 0 || f !== all[i - 1]).slice(1).reduce<Figure[]>((p, nxt) => [...p, ...handsOrder(p[p.length - 1], nxt).slice(1)], [all[0]]);
+  if (seatedFig(a) && lb === 'low' && handsOnFloor(b) && raised(b) && !seatedFig(b)) return chain(b === TABLE ? [a, KNEES_UP, CROUCH, b] : [a, KNEES_UP, CROUCH, TABLE, b]);
+  if (seatedFig(b) && la === 'low' && handsOnFloor(a) && raised(a) && !seatedFig(a)) return chain(a === TABLE ? [a, CROUCH, KNEES_UP, b] : [a, TABLE, CROUCH, KNEES_UP, b]);
   if ((la === 'stand') === (lb === 'stand')) return handsOrder(a, b);
   const [ground, gl] = la === 'stand' ? [b, lb] : [a, la];
   // a fold or a down dog keeps the pelvis high: rolling up to standing needs no crouch
   const sk = skeleton(ground);
   if (gl === 'low' && Math.max(...Object.values(sk).map((p) => p.y)) - sk.hip.y >= 50) return [a, b];
-  const stops = gl === 'supine' ? [SIT_UP, CROUCH] : gl === 'prone' ? [TABLE, CROUCH] : [CROUCH];
+  // sitting (trunk up or folded over the legs, thighs forward): bend the knees and plant the feet first, then roll onto them
+  const seated = gl === 'low' && Math.abs(turn(ground)) > 100 && Math.abs(Math.abs(((((ground[6] + 180) % 360) + 360) % 360) - 180) - 90) < 45;
+  const stops = gl === 'supine' ? [SIT_UP, CROUCH] : gl === 'prone' ? [TABLE, CROUCH] : seated ? [KNEES_UP, CROUCH] : [CROUCH];
   const coarse = la === 'stand' ? [a, ...stops.reverse(), b] : [a, ...stops, b];
-  return coarse.slice(1).reduce<Figure[]>((p, nxt) => [...p, ...handsOrder(p[p.length - 1], nxt).slice(1)], [a]);
+  return coarse.filter((f, i) => i === 0 || f !== coarse[i - 1]).slice(1).reduce<Figure[]>((p, nxt) => [...p, ...handsOrder(p[p.length - 1], nxt).slice(1)], [a]);
 }
 
 /**
@@ -309,6 +449,21 @@ const span = (a: Figure, b: Figure) => {
  * body moves on it (a small adjustment is quick, rolling up to sit takes longer), and the parts
  * of the body overlap inside each leg; `k` itself arrives already eased by the caller.
  */
+/** Which leg of a transition path the body is on at `k` (as alongPath times them). */
+function legAt(path: Figure[], k: number): { j: number; u: number } {
+  if (path.length === 2) return { j: 0, u: k };
+  const w = path.slice(1).map((p, i) => span(path[i], p));
+  const total = w.reduce((x, y) => x + y, 0);
+  const kk = minJerk(k);
+  let acc = 0;
+  for (let j = 0; j < w.length; j++) {
+    const next = acc + w[j] / total;
+    if (kk <= next) return { j, u: (kk - acc) / Math.max(1e-6, next - acc) };
+    acc = next;
+  }
+  return { j: w.length - 1, u: 1 };
+}
+
 function alongPath(path: Figure[], k: number, frontal = false, fromFrontal = frontal, toFrontal = frontal): Figure {
   if (path.length === 2) return humanLerp(path[0], path[1], k, frontal);
   k = minJerk(k);
@@ -369,17 +524,16 @@ export function figureAt(session: Session, idx: number, segElapsed: number): Fig
   const n = Math.max(...samples.map(([f]) => f?.fig.length ?? 0));
   const fig = Array.from({ length: n }, (_, j) => centre.fig[j] ?? 0);
   const acc = fig.map(() => 0);
-  let yaw = 0, orbit = 0, elev = 0, wsum = 0;
+  // (the camera is not averaged: its cuts must stay cuts)
+  let yaw = 0, wsum = 0;
   for (const [f, w] of samples) {
     if (!f) continue;
     // angles averaged as differences from the centre sample (no wrap-around at ±180°)
     fig.forEach((c, j) => (acc[j] += w * ((((f.fig[j] ?? 0) - c + 540) % 360) - 180)));
     yaw += w * ((f.yaw ?? 0) - (centre.yaw ?? 0));
-    orbit += w * ((f.orbit ?? 0) - (centre.orbit ?? 0));
-    elev += w * ((f.elev ?? 0) - (centre.elev ?? 0));
     wsum += w;
   }
-  return { ...centre, fig: fig.map((x, j) => x + acc[j] / wsum), yaw: (centre.yaw ?? 0) + yaw / wsum, orbit: (centre.orbit ?? 0) + orbit / wsum, elev: (centre.elev ?? 0) + elev / wsum };
+  return { ...centre, fig: fig.map((x, j) => x + acc[j] / wsum), yaw: (centre.yaw ?? 0) + yaw / wsum };
 }
 
 function figureAtCore(session: Session, idx: number, segElapsed: number): FigureFrame | null {
@@ -417,7 +571,7 @@ function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number })
     const pv = segView(session, j);
     if (pv) {
       const entry = planOf(session, j, pv)?.tr ?? 0;
-      prevFig = humanLoop(pv.fr, ps.duration - entry, periodOf(ps), pv.yaw > 45);
+      prevFig = humanLoop(pv.fr, loopTime(ps, ps.duration - entry), periodOf(ps), pv.yaw > 45);
       prevYaw = pv.yaw;
       prevCam = cameraFor(j, pv.fr[0], pv.yaw, ps.duration, ps.duration);
       prevSide = ps.side;
@@ -442,7 +596,7 @@ function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number })
     (prevMove === 'uttanasana' && seg.moveId === 'urdhvaHastasana')
   );
   const hinge: Figure = [106, 115, 63, 70, 63, 70, 13, -10, 13, -10];
-  let path = saluteFold ? [prevFig, hinge, start] : turning && level(prevFig) !== 'supine' && (level(prevFig) === 'stand' || level(start) === 'stand' || (switching && hipHigh(prevFig) && hipHigh(start)))
+  let path = saluteFold ? [prevFig, hinge, start] : turning && (level(prevFig) === 'stand' || level(start) === 'stand' || (switching && hipHigh(prevFig) && hipHigh(start)))
     ? [...transitionPath(prevFig, STAND), ...transitionPath(STAND, start).slice(1)]
     : transitionPath(prevFig, start);
   // Set the feet down before lifting one knee at a time into tabletop.
@@ -453,7 +607,8 @@ function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number })
     [oneLegUp[8], oneLegUp[9]] = [start[8], start[9]];
     path = prevMove === 'px_stiramentoMattutino' ? [prevFig, feetDown, oneLegUp, start] : [prevFig, oneLegUp, start];
   }
-  const tr = path.length > 3 ? Math.min(3.2, seg.duration * 0.6) : path.length > 2 ? Math.min(2.8, seg.duration * 0.5) : Math.min(2.2, seg.duration * 0.35);
+  // (getting up from the floor through several stops takes a moment longer, as it does for a person)
+  const tr = path.length > 4 ? Math.min(4.2, seg.duration * 0.6) : path.length > 3 ? Math.min(3.2, seg.duration * 0.6) : path.length > 2 ? Math.min(2.8, seg.duration * 0.5) : Math.min(2.2, seg.duration * 0.35);
   const at = path.indexOf(STAND);
   const w = path.slice(1).map((p, i) => span(path[i], p));
   const atK = at > 0 ? w.slice(0, at).reduce((x, y) => x + y, 0) / w.reduce((x, y) => x + y, 0) : 0;
@@ -462,24 +617,66 @@ function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number })
   return plan;
 }
 
+/** The current leg of a transition runs between two poses on the floor: the pelvis stays down. */
+const supportsHint = (g: 'ground' | 'settle' | false) => ({ grounded: g === 'ground', settle: !!g });
+// (into a warrior or a triangle the pelvis is never held down, but it still settles gently)
+const heldDown = (heelDown: boolean, g: 'ground' | 'settle' | false) => (heelDown && g === 'ground' ? 'settle' : g);
+const groundedLeg = (path: Figure[], k: number, fromFrontal: boolean, toFrontal: boolean): 'ground' | 'settle' | false => {
+  const { j, u } = legAt(path, k);
+  const last = path.length - 1;
+  // a pose facing the camera draws its thighs sideways (a warrior II is not sitting); only the two
+  // ends of a path can be such poses, the stops in between are drawn from the side
+  const frontalAt = (i: number) => (i === 0 && fromFrontal) || (i === last && toFrontal);
+  // sitting: both thighs forward along the mat, even with the trunk already over the hands
+  // (a chair or a squat stands on its feet: only a pose down on the mat sits)
+  const seated = (i: number) => SEATED_STOPS.has(path[i]) || (!frontalAt(i) && level(path[i]) !== 'stand' && !raised(path[i]) && sitsUp(path[i]));
+  // on the mat: lying (trunk near level, pelvis low), sitting, or with both shins down along it
+  // (kneeling, all fours, cross-legged); a lunge, however low, stands on its front foot
+  const shinsFlat = (f: Figure) => [f[7], f[9]].every((sh) => Math.abs(Math.abs(wrapDeg(sh)) - 90) < 35);
+  const lyingish = (f: Figure) => Math.abs(Math.abs(wrapDeg(f[0])) - 90) < 40 && !raised(f);
+  const onMat = (i: number) => {
+    const f = path[i];
+    // (sitting up with the pelvis on the mat, whatever the legs do: a boat, legs still in the air on the way up)
+    const sittingAny = !frontalAt(i) && level(f) === 'low' && !raised(f) && Math.abs(wrapDeg(f[0])) > 120;
+    // (a knee down on the mat: a low lunge, half kneeling)
+    const sk = skeleton(f);
+    const lowest = Math.max(...Object.values(sk).map((p) => p.y));
+    const kneeDown = Math.min(lowest - sk.fKnee.y, lowest - sk.nKnee.y) < 8;
+    return level(f) === 'supine' || level(f) === 'prone' || seated(i) || sittingAny || (kneeDown && level(f) !== 'stand') || (isFloorPose(f) && (shinsFlat(f) || (!frontalAt(i) && lyingish(f))));
+  };
+  // (the pelvis down at one end at least: all fours to down dog lifts it on purpose)
+  const down = (i: number) => seated(i) || !raised(path[i]);
+  // (a crouch is on the feet: rising into it from a seat, or sitting down out of it, lifts or lowers the
+  // pelvis — it isn't held down, but the body settles onto its new support gently)
+  // (also the hands reaching the mat just before it, or leaving it just after: a stop the path inserts)
+  const crouchLeg = [j - 1, j, j + 1, j + 2].some((i) => path[i] === CROUCH);
+  if (crouchLeg) return 'settle';
+  // (a foot leaving the mat or landing on it — into tree, onto one leg, back to two — shifts the weight)
+  const feetDown = (f: Figure) => { const sk = skeleton(f); const lowest = Math.max(...Object.values(sk).map((p) => p.y)); return [sk.fFoot, sk.nFoot].filter((p) => lowest - p.y < 8).length; };
+  const shift = feetDown(path[j]) !== feetDown(path[j + 1]);
+  if (!onMat(j) || !onMat(j + 1)) return shift ? 'settle' : false;
+  // into a pose that lifts the pelvis (reverse table, all fours), it rises over the second part of the leg
+  return down(j + 1) || (down(j) && u < 0.55) ? 'ground' : 'settle';
+};
+
 function figureAtRaw(session: Session, idx: number, segElapsed: number): FigureFrame | null {
   const seg = session.segments[idx];
   const v = segView(session, idx);
   if (!seg || !v) return null;
 
   const breath = (Math.sin((2 * Math.PI * (startOf(session, idx) + segElapsed)) / 9) + 1) / 2;
+  const barefoot = session.discipline !== 'hiit';
   const cam = cameraFor(idx, v.fr[0], v.yaw, segElapsed, seg.duration);
   const plan = planOf(session, idx, v);
   if (plan && segElapsed < plan.tr) {
     const k = segElapsed / plan.tr;
     const ke = minJerk(k);
-    const mix = (x: number, y: number) => x + (y - x) * ke;
     // the body turns while standing at the stop, not while it bends (legs are timed by distance)
     const kt = plan.atK > 0 ? minJerk((k - plan.atK + 0.12) / 0.24) : ke;
-    return { fig: alongPath(plan.path, k, plan.prevYaw > 45 && v.yaw > 45, plan.prevYaw > 45, v.yaw > 45), breath, yaw: plan.prevYaw + (v.yaw - plan.prevYaw) * kt, orbit: mix(plan.prevCam.orbit, cam.orbit), elev: mix(plan.prevCam.elev, cam.elev), wall: v.wall, heelDown: v.heelDown };
+    return { fig: alongPath(plan.path, k, plan.prevYaw > 45 && v.yaw > 45, plan.prevYaw > 45, v.yaw > 45), breath, yaw: plan.prevYaw + (v.yaw - plan.prevYaw) * kt, ...cam, wall: v.wall, heelDown: v.heelDown, barefoot, ...supportsHint(heldDown(v.heelDown, groundedLeg(plan.path, k, plan.prevYaw > 45, v.yaw > 45))) };
   }
-  const target = humanLoop(v.fr, segElapsed - (plan?.tr ?? 0), periodOf(seg), v.yaw > 45);
-  return { fig: target, breath, yaw: v.yaw, ...cam, wall: v.wall, heelDown: v.heelDown };
+  const target = humanLoop(v.fr, loopTime(seg, segElapsed - (plan?.tr ?? 0)), periodOf(seg), v.yaw > 45);
+  return { fig: target, breath, yaw: v.yaw, ...cam, wall: v.wall, heelDown: v.heelDown, barefoot };
 }
 
 /** During a rest: the exercise coming next, playing on a loop in the corner preview. */

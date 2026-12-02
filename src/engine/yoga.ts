@@ -159,8 +159,12 @@ class Builder {
   addHeld(m: Move, phase: Phase, o: Partial<Draft> = {}) {
     const d = this.holdSeconds(m, phase);
     if (m.bilateral) {
-      this.add(m, d, phase, { ...o, side: 'right' });
-      this.add(m, d, phase, { side: 'left', pre: ph('repeatOther', this.cfg.lang) });
+      // a held pose straight after one that ended on the left starts on the left: the same leg stays
+      // forward from one pose into the next (lunge → half splits), as a teacher links them
+      const last = this.drafts[this.drafts.length - 1];
+      const [first, second] = last?.move.bilateral && last.side === 'left' ? (['left', 'right'] as const) : (['right', 'left'] as const);
+      this.add(m, d, phase, { ...o, side: first });
+      this.add(m, d, phase, { side: second, pre: ph('repeatOther', this.cfg.lang) });
     } else this.add(m, d, phase, o);
   }
   flowStep(id: string, phase: Phase, breaths = 1, side?: 'right' | 'left') {

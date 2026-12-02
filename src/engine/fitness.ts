@@ -99,6 +99,19 @@ const LONG_STRETCHES = [...STRETCHES, 'happyBaby', 'lizard', 'headToKnee', 'seat
 const STANDING_STRETCHES = ['uttanasana', 'prasarita', 'triangle', 'pyramid', 'urdhvaHastasana', 'goddess', 'tree', 'warrior2', 'reverseWarrior', 'tadasana'];
 const YOGA_WARMUP =['catCow', 'tableTop', 'downDog', 'lowLunge', 'tadasana', 'urdhvaHastasana', 'uttanasana', 'chair', 'warrior2', 'goddess'];
 
+
+/**
+ * Tempo of a HIIT move relative to the pace, as measured on Down Dog's classes: quick cardio moves
+ * (butt kicks, high knees, jacks, mountain climbers) go about twice as fast as strength moves — a
+ * kick every ~0.3 s — while warm-up moves run a little slower (~0.8 s a stroke).
+ */
+function hiitTempo(m: Move, phase: string): number {
+  if (phase === 'warmup') return 1.15;
+  const named = /\b(fast|quick|sprint|rapid|speed)\b/i.test(m.name.en ?? '');
+  const quick = m.frames.length === 2 && ((m.met ?? 0) >= 7 || named) && (m.position === 'standing' || m.position === 'armBalance');
+  return quick ? 0.55 : 1;
+}
+
 export function generateFitness(cfg: FitnessConfig, seed: number): Session {
   const r = new Rng(seed);
   const L = cfg.lang;
@@ -162,7 +175,7 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
       intensity: Math.min(1, m.intensity / 5),
       title: name(m),
       cues,
-      repSeconds: m.frames.length > 1 ? (cfg.discipline === 'hiit' && m.discipline !== 'yoga' ? [0, 2.2, 1.8, 1.4, 1.1, 0.9][cfg.pace] : breath * 1.6) * (m.frames.length > 2 ? m.frames.length / 2 : 1) : undefined,
+      repSeconds: m.frames.length > 1 ? (cfg.discipline === 'hiit' && m.discipline !== 'yoga' ? [0, 2.2, 1.8, 1.4, 1.1, 0.9][cfg.pace] * hiitTempo(m, phase) : breath * 1.6) * (m.frames.length > 2 ? m.frames.length / 2 : 1) : undefined,
     });
   };
   const rest = (dur: number, nextM?: Move) =>

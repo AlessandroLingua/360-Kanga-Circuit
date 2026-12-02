@@ -76,9 +76,15 @@ const F: Record<string, Family> = {
   peaceful: { from: ['reverseWarrior'], position: 'standing', focus: ['flexibility', 'legStrength'], intensity: 2.5, level: 1, styles: STANDING, sided: true, cue: c('Keep the front knee bent and arc the top arm back to lengthen the side body.', 'Mantieni il ginocchio piegato e porta il braccio in alto indietro per allungare il fianco.') },
   sideAngle: { from: ['sideAngle'], position: 'standing', focus: ['legStrength', 'flexibility'], intensity: 3, level: 1, styles: STANDING, sided: true, cue: c('Forearm on the thigh or hand down, top arm reaching over the ear in one long line.', 'Avambraccio sulla coscia o mano a terra, braccio sopra l\'orecchio in un\'unica linea.') },
   triangle: { from: ['triangle'], position: 'standing', focus: ['hamstrings', 'flexibility'], intensity: 2.5, level: 1, styles: STANDING, sided: true, cue: c('Both legs straight, reach forward then tilt down, opening the chest to the side.', 'Gambe tese, allungati in avanti poi inclinati verso il basso aprendo il petto di lato.') },
+  // standing on one leg with the other knee lifted to hip height, hands on the hips; the lifted foot circles
+  kneeLiftAnkle: { frames: [[180, 180, 15, 45, 15, 45, 90, 8, 0, 0], [180, 180, 15, 45, 15, 45, 90, -8, 0, 0]], from: [], position: 'standing', focus: ['balance'], intensity: 1.5, level: 1, styles: STANDING, sided: true, cue: c('Knee at hip height, standing leg long; circle the foot slowly from the ankle.', 'Ginocchio all\'altezza dell\'anca, gamba d\'appoggio lunga; disegna cerchi lenti con il piede partendo dalla caviglia.') },
+  // sitting on the mat, hands behind: the legs swing out long and draw back in, heels sliding on the mat
+  seatedWipers: { frames: [[200, 190, -30, -30, -30, -30, 125, -45, 125, -45], [195, 188, -30, -30, -30, -30, 100, 60, 100, 60]], from: [], position: 'seated', focus: ['hamstrings', 'hipFlexors'], intensity: 1.3, level: 1, styles: FLOOR, cue: c('Hands behind you, slide the heels out until the legs are almost long, then draw the knees back in.', 'Mani dietro, fai scivolare i talloni finché le gambe sono quasi distese, poi riporta le ginocchia verso di te.') },
   tree: { from: ['tree'], position: 'standing', focus: ['balance'], intensity: 2, level: 1, styles: STANDING, sided: true, cue: c('Foot on the calf or inner thigh, never the knee; press foot and leg into each other.', 'Piede sul polpaccio o sull\'interno coscia, mai sul ginocchio; premi piede e gamba uno contro l\'altro.') },
   dancer: { from: ['dancer'], position: 'standing', focus: ['balance', 'backbends', 'quads'], intensity: 3.5, level: 3, styles: STANDING, sided: true, cue: c('Hold the back foot, kick it into the hand and tip forward as the chest lifts.', 'Afferra il piede dietro, spingilo nella mano e inclinati in avanti sollevando il petto.') },
   chair: { from: ['chair'], position: 'standing', focus: ['legStrength', 'quads'], intensity: 3, level: 1, styles: STANDING, cue: c('Sit back as if into a chair, weight in the heels, arms reaching up alongside the ears.', 'Siediti indietro come su una sedia, peso sui talloni, braccia in alto accanto alle orecchie.') },
+  // standing tall, palms pressed together at the heart, then together overhead
+  mountainPrayer: { frames: [[180, 180, 15, 130, 15, 130, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -10, 0, 0, 0, 0, -45], [180, 180, 178, 180, 178, 180, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -12, 0, 0, 0, 0, -12]], from: [], position: 'standing', focus: ['balance', 'shoulders'], intensity: 1.2, level: 1, styles: [...STANDING, 'sunSalutation'], cue: c('Stand tall, palms together at the heart; reach them up together, keeping the shoulders soft.', 'In piedi, mani unite al petto; portale insieme verso l\'alto, spalle morbide.') },
   mountain: { from: ['tadasana', 'urdhvaHastasana'], position: 'standing', focus: ['balance', 'shoulders'], intensity: 1.2, level: 1, styles: [...STANDING, 'sunSalutation'], cue: c('Stand tall, feet rooted, and move the arms with the breath.', 'In piedi alto, piedi radicati, muovi le braccia con il respiro.') },
   wide: { from: ['goddess'], position: 'standing', focus: ['hipOpeners', 'legStrength'], intensity: 2.5, level: 1, styles: STANDING, cue: c('Feet wide, toes turned out, sink the hips and keep the knees tracking the toes.', 'Piedi larghi, punte in fuori, abbassa il bacino e tieni le ginocchia sopra le punte.') },
   fold: { from: ['uttanasana'], position: 'standing', focus: ['hamstrings', 'flexibility'], intensity: 1.8, level: 1, styles: [...STANDING, 'sunSalutation'], cue: c('Fold from the hips, knees soft, and let the head and neck hang heavy.', 'Piegati dalle anche, ginocchia morbide, lascia pesare testa e collo.') },
@@ -143,6 +149,8 @@ const F: Record<string, Family> = {
 /** Ordered keyword rules on the Italian name: first match wins. */
 const RULES: [RegExp, string][] = [
   [/^rotazione del braccio in panca laterale con ginocchio abbassato$/i, 'sidePlankCircle'],
+  [/rotazioni della caviglia con il ginocchio sollevato/i, 'kneeLiftAnkle'],
+  [/^oscillazione delle gambe da seduti$/i, 'seatedWipers'],
   [/^oscillazioni in posizione seduta con le gambe divaricate$/i, 'seatedWideRock'],
   [/^posizione supina con ginocchia piegate$/i, 'supineRest'],
   [/^piegamento con le gambe divaricate da seduti$/i, 'seatedWideFold'],
@@ -152,6 +160,7 @@ const RULES: [RegExp, string][] = [
   [/^vinyasa$/i, 'flow'],
   [/janu sirsasana/i, 'headToKnee'],
   [/padangusthasana|bambola di pezza|piegamento in avanti(?! da seduti)(?! con le gambe)/i, 'fold'],
+  [/tadasana con le mani unite/i, 'mountainPrayer'],
   [/urdhva hastasana|tadasana|stiramento mattutino|stiramento laterale in piedi|mezzo angelo in piedi/i, 'mountain'],
   [/guerriero 1/i, 'warrior1'],
   [/guerriero 2|flusso nel guerriero/i, 'warrior2'],
@@ -248,8 +257,21 @@ export function buildYogaCatalog(core: Move[]): Move[] {
     let frames = tpl.length === 1 ? tpl[0] : tpl.map((f) => f[0]);
     const s = raw.toLowerCase();
     const dynamic = /impulsi|oscillazion|cerchi|rotazion|flusso|camminata|aperte e chiuse|su e giù|destra e a sinistra|alternat|spinta|crunch|sollevamento/.test(s);
-    // a dynamic variation of a held pose: alternate the pose with a neutral one
-    if (dynamic && frames.length === 1) frames = [frames[0], byId[fam.position === 'standing' ? 'tadasana' : fam.position === 'supine' ? 'kneesToChest' : fam.position === 'prone' ? 'sphinx' : fam.position === 'kneeling' ? 'tableTop' : 'easySeat']?.frames[0] ?? frames[0]];
+    // a dynamic variation of a held pose moves within the pose, as a teacher does: arm flows move
+    // only the arms (towards the neutral pose's), other variations ease the whole pose part of the
+    // way towards neutral and back — never stepping out of it into a different pose each rep
+    if (dynamic && frames.length === 1) {
+      const neutral = byId[fam.position === 'standing' ? 'tadasana' : fam.position === 'supine' ? 'kneesToChest' : fam.position === 'prone' ? 'sphinx' : fam.position === 'kneeling' ? 'tableTop' : 'easySeat']?.frames[0];
+      if (neutral) {
+        const armsOnly = /bracci|mani|spall|polso|gomit/.test(s);
+        const k = armsOnly ? 0.8 : 0.35;
+        // on the floor the legs are the base (a seat, the back): only the trunk and arms move
+        const onFloor = fam.position !== 'standing' && fam.position !== 'kneeling';
+        const moved = new Set(armsOnly ? [2, 3, 4, 5, 16, 21] : onFloor ? [0, 1, 2, 3, 4, 5, 10, 16, 21] : frames[0].map((_, i) => i));
+        const eased = frames[0].map((x, i) => (moved.has(i) ? Math.round(x + ((((((neutral[i] ?? 0) - x) % 360) + 540) % 360) - 180) * k) : x));
+        frames = [frames[0], eased];
+      }
+    }
     const level = /incrociat|mani in preghiera|mezzo arco|ballerino|sollevamento di una gamba/.test(s) ? Math.max(fam.level, 2) : fam.level;
     if (fam.facing) YOGA_CATALOG_FACING.add(slug(raw));
     out.push({

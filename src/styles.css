@@ -598,3 +598,14 @@ button.challenge-card:hover { border-color: #3a3a40; }
 .tap-start { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.42); color: #fff; font-size: clamp(1.5rem, 4vw, 2.3rem); font-weight: 600; cursor: pointer; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
 .film-time { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 0.68rem; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.55); border-radius: 6px; padding: 1px 5px; font-variant-numeric: tabular-nums; }
 .pl-pop-btn { width: 100%; margin-top: 12px; padding: 10px 0 0; border-top: 1px solid var(--line); color: var(--text); }
+
+/* player: exercise name and music in the corners while the controls are hidden (as Down Dog) */
+.pl-hud { position: absolute; top: 0; left: 0; right: 0; z-index: 1; display: flex; justify-content: space-between; gap: 16px; padding: calc(16px + env(safe-area-inset-top)) 18px 0; font-size: 0.82rem; font-weight: 600; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); pointer-events: none; transition: opacity 0.3s ease; }
+.pl-hud span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player.dd.show .pl-hud { opacity: 0; }
+
+/* HIIT cues as in Down Dog: seconds left under the name, a big 3-2-1 in the middle at the end */
+.pl-hud-name { display: flex; flex-direction: column; gap: 2px; }
+.pl-hud-name b { font-size: 2rem; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.count-big { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-size: clamp(3.5rem, 12vw, 7rem); font-weight: 700; color: #fff; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.55); pointer-events: none; animation: count-pop 0.9s ease-out forwards; }
+@keyframes count-pop { 0% { opacity: 0; transform: translateY(-50%) scale(1.25); } 20% { opacity: 1; transform: translateY(-50%) scale(1); } 100% { opacity: 0.85; } }

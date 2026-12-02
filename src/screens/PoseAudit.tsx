@@ -70,7 +70,7 @@ function Cell({ m, frameIdx }: { m: Move; frameIdx?: number }) {
       t.setTransform(2, 0, 0, 2, 0, 0);
       [0, 60].forEach((orbit, i) => {
         t.clearRect(0, 0, half, h);
-        f3.drawFigure3D(t, fr, half, h, 'female', 0, 0.9, { yaw, orbit, wall: needsWall(m) });
+        f3.drawFigure3D(t, fr, half, h, 'female', 0, 0.9, { yaw, orbit, wall: needsWall(m), barefoot: m.discipline !== 'hiit' });
         ctx.drawImage(tmp, 0, 0, half * 2, h * 2, i * half, 0, half, h);
       });
       ctx.fillStyle = '#fff';

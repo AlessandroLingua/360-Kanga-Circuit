@@ -163,7 +163,7 @@ const HIIT_CORE: Move[] = [
   h({ id: 'russianTwist', position: 'seated', level: 2, intensity: 4, met: 5, focus: ['core', 'twists'],
     name: n('Russian Twist', 'Russian twist', 'Giro ruso', 'Rotation russe', 'Russian Twist', 'Giro russo'),
     cue: c('Lean back with feet lifted or down, rotate the torso side to side, touching the floor beside the hips.', 'Inclinati indietro con i piedi sollevati o a terra, ruota il busto da un lato all\'altro toccando il pavimento.'),
-    frames: [[215, 200, 60, 20, 60, 20, 135, 85, 135, 85], [215, 200, 120, 160, 120, 160, 135, 85, 135, 85]] }),
+    frames: [[215, 200, 70, 85, 70, 85, 135, 85, 135, 85, 0, 0, 0, 0, 0, 0, -12, 0, 0, 0, 0, -20, 35], [215, 200, 70, 85, 70, 85, 135, 85, 135, 85, 0, 0, 0, 0, 0, 0, -12, 0, 0, 0, 0, -20, -35]] }),
   h({ id: 'gluteBridge', position: 'supine', level: 1, intensity: 3, met: 4, focus: ['glutes', 'lowerBack'],
     name: n('Glute Bridge', 'Ponte glutei', 'Puente de glúteos', 'Pont fessier', 'Glute Bridge', 'Ponte de glúteos'),
     cue: c('Feet flat, drive the hips up squeezing the glutes, pause at the top and lower.', 'Piedi a terra, spingi i fianchi in alto stringendo i glutei, pausa in alto e scendi.'),

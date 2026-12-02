@@ -25,7 +25,8 @@ export const SIDEWAYS = new Set([
   // pilates: side-lying and side-bending work
   'mermaid',
   // hiit: lateral movement
-  'jumpingJacks', 'skaters', 'x_sideLungeHold',
+  // (skaters are drawn from the side: the forward lean and the leg sweeping behind read best at three-quarters)
+  'jumpingJacks', 'x_sideLungeHold',
 ]);
 
 let byFrames: Map<string, number> | null = null;

@@ -86,6 +86,7 @@ function regionMin(rig: Rig, regions: Region[]): Record<Region, number> {
   const out = {} as Record<Region, number>;
   for (const r of regions) out[r] = Infinity;
   for (const { mesh, verts } of rig.contactVerts) {
+    if (!mesh.visible) continue;
     mesh.updateMatrixWorld();
     for (const r of regions) {
       const list = verts[r];
@@ -105,8 +106,10 @@ let failed = false;
 const scene = new THREE.Scene();
 /** Perspective camera like a filmed class: about chest height, looking slightly down. */
 const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 60);
-const rigs = new Map<FigureModel, Rig>();
-const loading = new Map<FigureModel, Promise<void>>();
+/** A loaded body: the instructor, in trainers (HIIT) or barefoot (yoga and Pilates: `${model}-barefoot`). */
+type RigName = FigureModel | `${FigureModel}-barefoot`;
+const rigs = new Map<RigName, Rig>();
+const loading = new Map<RigName, Promise<void>>();
 const listeners = new Set<() => void>();
 
 /** Notified when a model finishes loading (thumbnails redraw). */
@@ -175,11 +178,57 @@ function makeMat() {
   s.quadraticCurveTo(-W / 2, -L / 2, -W / 2 + r, -L / 2);
   const geo = new THREE.ExtrudeGeometry(s, { depth: 0.005, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.002, bevelSegments: 2, curveSegments: 6 });
   geo.rotateX(-Math.PI / 2); // lie flat, length along Z
-  const tex = grainTexture([84, 112, 138], 18);
+  const tex = grainTexture([60, 61, 65], 14);
   tex.repeat.set(3, 9);
   const mat = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0 }));
   mat.receiveShadow = true;
   return mat;
+}
+
+
+/**
+ * The studio behind the teacher, as in Down Dog's videos: two charcoal walls meeting in a corner
+ * behind the mat (where the camera looks from any of its shots) and a tall window on the side wall
+ * that lights the room softly and shows top-right in the main shot.
+ */
+function makeRoom() {
+  const room = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ map: grainTexture([47, 47, 51], 6), roughness: 0.95, metalness: 0 });
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(12, 4.5), wallMat);
+  back.position.set(0, 2.25, -3.6); // faces +Z
+  const side = new THREE.Mesh(new THREE.PlaneGeometry(12, 4.5), wallMat);
+  side.rotation.y = -Math.PI / 2; // faces -X
+  side.position.set(3.6, 2.25, 0);
+  back.receiveShadow = side.receiveShadow = true;
+  // the window: a bright pane with a soft falloff and a slim frame, slightly in front of the wall
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#f4f6f3');
+  grad.addColorStop(0.55, '#dfe6df');
+  grad.addColorStop(1, '#b9c4b6');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 256);
+  g.strokeStyle = '#3a3226';
+  g.lineWidth = 10;
+  g.strokeRect(5, 5, 118, 246);
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(64, 0);
+  g.lineTo(64, 256);
+  g.stroke();
+  const winTex = new THREE.CanvasTexture(c);
+  winTex.colorSpace = THREE.SRGBColorSpace;
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.4), new THREE.MeshBasicMaterial({ map: winTex, toneMapped: false }));
+  pane.rotation.y = -Math.PI / 2;
+  pane.position.set(3.58, 1.75, 1.6);
+  // the light it lets in: soft and a little cool, from the window side
+  const daylight = new THREE.PointLight(0xe8f0ff, 6, 9, 1.6);
+  daylight.position.set(3.2, 2.2, 1.6);
+  room.add(back, side, pane, daylight);
+  return room;
 }
 
 function setupScene() {
@@ -230,7 +279,7 @@ function setupScene() {
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = 0.0085; // just above the mat's top face
   contact.renderOrder = 1;
-  stage.add(floor, mat, contact);
+  stage.add(floor, mat, contact, makeRoom());
   scene.add(stage);
   // a painted wall for exercises that lean on one (wall sit); placed behind the back when needed
   wall.geometry = new THREE.BoxGeometry(2.6, 2.6, 0.08);
@@ -271,7 +320,7 @@ function loadPhotoTextures(floorMat: THREE.MeshStandardMaterial, matMat: THREE.M
     .then(([normalMap, roughnessMap]) => {
       Object.assign(matMat, { map: null, normalMap, roughnessMap, roughness: 1 });
       matMat.normalScale.set(0.55, 0.55);
-      matMat.color.set(0x5b7f9f);
+      matMat.color.set(0x3d3e42); // charcoal, like the mats in Down Dog's studio
       matMat.needsUpdate = true;
     })
     .catch(() => {});
@@ -295,9 +344,9 @@ function getRenderer(): THREE.WebGLRenderer | null {
   return renderer;
 }
 
-const MODEL_URL = (m: FigureModel) => `${import.meta.env.BASE_URL}models/${m}.glb`;
+const MODEL_URL = (m: RigName) => `${import.meta.env.BASE_URL}models/${m}.glb`;
 
-function load(model: FigureModel) {
+function load(model: RigName) {
   if (rigs.has(model) || loading.has(model) || !getRenderer()) return;
   const p = new GLTFLoader()
     .loadAsync(MODEL_URL(model))
@@ -324,7 +373,6 @@ function load(model: FigureModel) {
               m.alphaTest = 0;
             }
             m.side = THREE.FrontSide;
-            if (model === 'male' && /casualsuit/i.test(m.name)) m.color.setRGB(0.55, 0.58, 0.68); // tones the jeans toward track pants
           }
         }
       });
@@ -344,15 +392,19 @@ function load(model: FigureModel) {
       rigs.set(model, { root, meshes, bones, bind, contactVerts: contactVertices(meshes) });
       listeners.forEach((cb) => cb());
     })
-    .catch(() => {
-      /* stays on the flat figure */
+    .catch((e) => {
+      // stays on the flat figure; say why, so a broken model or texture doesn't fail silently
+      console.warn(`3D instructor "${model}" could not load:`, e);
     })
     .finally(() => loading.delete(model));
   loading.set(model, p);
 }
 
 /** Starts loading a model ahead of time (e.g. when the settings choose it). */
-export const preloadFigure3D = (model: FigureModel) => load(model);
+export const preloadFigure3D = (model: FigureModel) => {
+  load(model);
+  load(`${model}-barefoot`);
+};
 export const figure3DReady = (model: FigureModel) => rigs.has(model);
 
 const tmpQ = new THREE.Quaternion();
@@ -388,7 +440,9 @@ export function humanize(f: Figure, sideways = false): Figure {
   // with the knees fully bent (child's pose, garland) the thighs tuck under the torso and the
   // hips can fold further than with straight legs
   const kneesBent = Math.min(Math.abs(within(fth, fsh, -180, 180)), Math.abs(within(nth, nsh, -180, 180))) > 110;
-  const maxFlex = kneesBent ? 168 : 150;
+  // knees opened wide to the sides (happy baby, a wide squat) let the thighs come up beside the ribs
+  const kneesWide = (f[13] ?? 0) >= 25;
+  const maxFlex = kneesBent ? 168 : kneesWide ? 165 : 150;
   if (flex > maxFlex) torso += flex - maxFlex;
   const base = torso - 180;
   const limitThigh = (th: number) => base + within(th, base, -65, maxFlex);
@@ -570,6 +624,11 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
     rollQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), (roll * Math.PI) / 2);
     for (const k of Object.keys(target) as Seg[]) target[k] = target[k].clone().applyQuaternion(rollQ);
   } else rollQ.identity();
+  // The drawing's plane turns with the body: a side drawing is the body's own side view, a frontal
+  // one its front view (drawn at 90°). Left unturned, a trunk folding forward at three-quarters
+  // pointed between the body's front and its side and rolled the shoulders (one hand off the mat).
+  const planeTurn = ((-(yaw - (sideways ? 90 : 0))) * Math.PI) / 180;
+  if (planeTurn) for (const k of Object.keys(target) as Seg[]) target[k] = target[k].clone().applyAxisAngle(UP, planeTurn);
   // turn the body, then reset to the bind pose and turn each bone (parents first)
   yawQ.setFromAxisAngle(UP, (-yaw * Math.PI) / 180).multiply(rollQ);
   rig.root.quaternion.copy(yawQ);
@@ -642,7 +701,10 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   const flatLeg = (th: number, sh: number, foot: { y: number }) =>
     Math.abs(within(th, sh, -180, 180)) < 20 && Math.abs(Math.abs(within(th, 0, -180, 180)) - 90) < 20 && floor2D - foot.y < 20;
   // a leg pointing down under the body stands on its foot even if the drawing puts the hands lower
-  const standingLeg = (th: number, foot: { y: number }) => Math.abs(within(th, 0, -180, 180)) < 35 && floor2D - foot.y < 40;
+  // (the leg nearly straight, or the shin lying back along the mat as when kneeling: a knee bending
+  // to lift the foot — into tree, onto one leg — is leaving the floor)
+  const straightOrFlat = (th: number, sh: number) => Math.abs(within(th, sh, -180, 180)) < 30 || Math.abs(Math.abs(within(sh, 0, -180, 180)) - 90) < 25;
+  const standingLeg = (th: number, sh: number, foot: { y: number }) => Math.abs(within(th, 0, -180, 180)) < 35 && straightOrFlat(th, sh) && floor2D - foot.y < 40;
   // an arm pointing straight down with the hand close to the floor (mountain climbers, the squat of a
   // burpee, dips) is reaching for it: the drawing's limb lengths just leave it a little short
   const reaching = (ua: number, fa: number, hand: { y: number }) =>
@@ -650,11 +712,13 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   const nearSide = sideways ? 'Left' : 'Right';
   const farSide = sideways ? 'Right' : 'Left';
   const supports = {
-    [nearSide]: { hand: onFloor(s2.nHand) || reaching(nua, nfa, s2.nHand), knee: onFloor(s2.nKnee) && Math.abs(within(nth, nsh, -180, 180)) > 50, foot: onFloor(s2.nFoot) || flatLeg(nth, nsh, s2.nFoot) || standingLeg(nth, s2.nFoot) },
-    [farSide]: { hand: onFloor(s2.fHand) || reaching(fua, ffa, s2.fHand), knee: onFloor(s2.fKnee) && Math.abs(within(fth, fsh, -180, 180)) > 50, foot: onFloor(s2.fFoot) || flatLeg(fth, fsh, s2.fFoot) || standingLeg(fth, s2.fFoot) },
+    [nearSide]: { hand: onFloor(s2.nHand) || reaching(nua, nfa, s2.nHand), knee: onFloor(s2.nKnee) && Math.abs(within(nth, nsh, -180, 180)) > 50, foot: onFloor(s2.nFoot) || flatLeg(nth, nsh, s2.nFoot) || standingLeg(nth, nsh, s2.nFoot) },
+    [farSide]: { hand: onFloor(s2.fHand) || reaching(fua, ffa, s2.fHand), knee: onFloor(s2.fKnee) && Math.abs(within(fth, fsh, -180, 180)) > 50, foot: onFloor(s2.fFoot) || flatLeg(fth, fsh, s2.fFoot) || standingLeg(fth, fsh, s2.fFoot) },
   } as Supports;
   // a leg lifted out to the side (fire hydrant) bears no weight, whatever the side drawing says
   if (crossThigh > 30 && Math.abs(within(fth, 0, -180, 180)) < 45) supports[farSide] = { ...supports[farSide], knee: false, foot: false };
+  // a leg wrapped across the standing one (eagle): thigh over the other thigh, foot hooked behind its calf
+  if (crossThigh < -8 && crossShin < -8 && supports[nearSide].foot) supports[farSide] = { ...supports[farSide], knee: false, foot: false };
   // sitting: the pelvis itself rests on the floor (staff, seated folds, easy seat, boat…)
   // side-lying (turned to the camera): the hip on the floor is part of the support
   const trunkLow = Math.abs(Math.abs(within(torso, 0, -180, 180)) - 90) < 30 && floor2D < 26;
@@ -674,10 +738,18 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   const plankLine = Math.abs(within(nth, torso - 180, -180, 180)) < 10 && (onFloor(s2.nHand) || onFloor(s2.fHand));
   // (also: the pelvis near the floor with both thighs forward along it, however far the trunk folds
   // over them — head to knee, seated folds — even when a tucked foot hangs a little lower in the drawing)
-  const seat = !pressUp && !plankLine && (floor2D < 14 || openSeat || (floor2D < 25 && thighsOut && Math.abs(within(torso, 0, -180, 180)) > 60) || (trunkLow && (sideways || thighsOut || flatLeg(fth, fsh, s2.fFoot) || flatLeg(nth, nsh, s2.nFoot))));
+  // a deep squat facing the camera (garland): knees turned forward, shins standing down to the
+  // feet, pelvis hanging low between the heels but off the floor
+  const squat = sideways && thighOut >= 30 && shinsDown && onFloor(s2.nFoot) && onFloor(s2.fFoot);
+  // (between two poses on the floor, the animation says so: the pelvis stays down even while the
+  // drawn shins swing through the vertical and briefly look like legs standing on their feet)
+  const groundedSeat = feetRule.grounded && !onFloor(s2.nKnee) && !onFloor(s2.fKnee) && !onFloor(s2.shoulder);
+  const seat = groundedSeat || (!pressUp && !plankLine && !squat && (floor2D < 14 || openSeat || (floor2D < 25 && thighsOut && Math.abs(within(torso, 0, -180, 180)) > 60) || (trunkLow && (sideways || thighsOut || flatLeg(fth, fsh, s2.fFoot) || flatLeg(nth, nsh, s2.nFoot)))));
   // lying flat: shoulders on the floor with the trunk near horizontal (not bridge or shoulder stand)
   const trunkFlat = Math.abs(Math.abs(within(torso, 0, -180, 180)) - 90) < 30;
-  const lying = onFloor(s2.shoulder) && trunkFlat;
+  // (also face down or up resting on the hands or elbows with the pelvis and legs along the floor:
+  // the trunk lies on the mat, the hands just steady it)
+  const lying = trunkFlat && (onFloor(s2.shoulder) || (trunkLow && thighsOut && !pressUp && !(plankLine && Math.abs(within(nua, 0, -180, 180)) < 30) && Math.abs(within(torso, 0, -180, 180)) < 100 && Math.abs(within(torso, 0, -180, 180)) > 80));
   const headDown = onFloor(s2.headC);
   // later solver passes keep the supports read from the original drawing
   // hands only reaching for the floor: they never make the trunk fold to get there
@@ -768,8 +840,12 @@ function pointBone(bone: THREE.Object3D, dir: THREE.Vector3) {
   bone.updateMatrixWorld(true);
 }
 
+/** How far a kneeling foot tips down from horizontal (as a slope) so its top rests on the mat. */
+let KNEEL_DIP = 0.9;
+export const setKneelDip = (v: number) => (KNEEL_DIP = v);
+
 /** Per-solve facts about the exercise that the drawing cannot show (set by solve). */
-const feetRule = { heelDown: false };
+const feetRule = { heelDown: false, pointed: false, held: false, openSeat: false, grounded: false };
 
 function placeFeet(rig: Rig, sup: Supports, aim: Aim, yaw: number) {
   const B = rig.bones;
@@ -794,7 +870,12 @@ function placeFeet(rig: Rig, sup: Supports, aim: Aim, yaw: number) {
       const shin = wp(B[side + 'Foot']).sub(wp(B[side + 'Leg']));
       const back = new THREE.Vector3(shin.x, 0, shin.z);
       if (back.lengthSq() < 1e-6) back.copy(forward).negate();
-      aim(seg, back.normalize());
+      // kneeling (table, cat-cow, child): the top of the foot rests on the mat, toes pointed back.
+      // The ankle sits a shin's thickness above the mat, so the foot points back and a little down
+      aim(seg, back.normalize().add(new THREE.Vector3(0, -KNEEL_DIP, 0)).normalize());
+      if (toe) {
+        pointBone(toe, wp(toe).sub(wp(B[side + 'Foot'])).setY(0).normalize().add(new THREE.Vector3(0, -0.12, 0)).normalize());
+      }
       continue;
     }
     const ankle = wp(B[side + 'Foot']);
@@ -807,7 +888,8 @@ function placeFeet(rig: Rig, sup: Supports, aim: Aim, yaw: number) {
     // the shin, the toes bent back flat on the mat. The steeper the shin, the lower the heel: a
     // standing leg is flat, a down dog is in between, so both feet of a pose never look different
     // just because one leg sits a degree past a threshold. Warriors and triangles keep the back heel down.
-    const reachingBack = !feetRule.heelDown && (kneeAbove > 0.1 || (prone && hipsAbove > 0.2));
+    // (face down held up on the hands or forearms, knees off the mat: a plank, however low, is on the toes)
+    const reachingBack = !feetRule.heelDown && !feetRule.pointed && (kneeAbove > 0.1 || (prone && (hipsAbove > 0.2 || feetRule.held)));
     if (reachingBack) {
       const perp = down.clone().addScaledVector(shin, -down.dot(shin));
       if (perp.lengthSq() < 1e-6) perp.copy(down);
@@ -826,12 +908,21 @@ function placeFeet(rig: Rig, sup: Supports, aim: Aim, yaw: number) {
         const along = new THREE.Vector3(0, 1, 0).applyQuaternion(toe.getWorldQuaternion(new THREE.Quaternion()));
         pointBone(toe, along.lerp(flat.normalize().add(new THREE.Vector3(0, -0.08, 0)).normalize(), 1 - flatness / 0.75));
       }
+    } else if (feetRule.pointed) {
+      // a backbend face down with the thighs lifted (upward dog): the top of the foot presses the
+      // mat, toes pointed back in line with the shin
+      aim(seg, new THREE.Vector3(shin.x, 0, shin.z).normalize().add(new THREE.Vector3(0, -KNEEL_DIP, 0)).normalize());
+      if (toe) pointBone(toe, wp(toe).sub(wp(B[side + 'Foot'])).setY(0).normalize().add(new THREE.Vector3(0, -0.12, 0)).normalize());
     } else if (Math.abs(shin.y) > 0.6 || feetRule.heelDown) {
       // standing, squatting, the back foot of a warrior: sole flat, toes ahead
       aim(seg, flatDir);
     } else if (prone) {
       // lying face down (superman, locust, cobra): the top of the foot on the mat, toes back
       aim(seg, new THREE.Vector3(shin.x, 0, shin.z).normalize().add(new THREE.Vector3(0, -0.15, 0)).normalize());
+    } else if (feetRule.openSeat) {
+      // sitting with the knees fallen open (bound angle, cross-legged): the feet rest on their
+      // outer edges near the pelvis, toes forward and down, not standing up
+      aim(seg, forward.clone().add(new THREE.Vector3(0, -0.35, 0)).normalize());
     } else {
       // leg along the floor: the foot stands up from the heel, toes to the ceiling
       aim(seg, new THREE.Vector3(0, 1, 0).addScaledVector(shin, 0.35).normalize());
@@ -869,6 +960,30 @@ function clearThighs(rig: Rig, sup: Supports) {
   }
 }
 
+/**
+ * A foot the rules turned into the mat (soles together lying down, a seated curl, a bridge on the
+ * heels) tips up about the ankle, a few degrees at a time, until its skin is back on the floor.
+ */
+function liftFeet(rig: Rig, floor: number, aim: Aim) {
+  const B = rig.bones;
+  for (const side of ['Left', 'Right'] as const) {
+    const seg = side === 'Left' ? 'lFoot' : 'rFoot';
+    const reg = (side === 'Left' ? 'lFoot' : 'rFoot') as Region;
+    const toe = B[`${side}ToeBase`];
+    if (!toe) continue;
+    for (let i = 0; i < 14; i++) {
+      if (regionMin(rig, [reg])[reg] >= floor - 0.01) break;
+      const d = wp(toe).sub(wp(B[`${side}Foot`])).normalize();
+      const axis = new THREE.Vector3().crossVectors(d, UP);
+      if (axis.lengthSq() < 1e-6) break;
+      axis.normalize();
+      let nd = d.clone().applyAxisAngle(axis, 0.09);
+      if (nd.y < d.y) nd = d.clone().applyAxisAngle(axis, -0.09);
+      aim(seg, nd);
+    }
+  }
+}
+
 function legContact(rig: Rig, side: Side, sup: Supports[Side]) {
   const p = side === 'Left' ? 'l' : 'r';
   const regions: Region[] = [];
@@ -878,8 +993,8 @@ function legContact(rig: Rig, side: Side, sup: Supports[Side]) {
   if (sup.knee || along) regions.push((p + 'Knee') as Region);
   if (sup.foot) regions.push((p + 'Foot') as Region);
   const m = regionMin(rig, regions);
-  // (the calf is soft: lying on it, it flattens a couple of centimetres so the heel touches too)
-  if (along && !sup.knee) m[(p + 'Knee') as Region] += 0.025;
+  // (the calf is soft: lying on it, it flattens a few centimetres so the bare heel touches too)
+  if (along && !sup.knee) m[(p + 'Knee') as Region] += 0.045;
   return Math.min(...regions.map((r) => m[r]));
 }
 
@@ -1023,7 +1138,151 @@ function alive(rig: Rig, sup: Supports, t: number, effort: number, floor: number
   return undo;
 }
 
+/** How high the wrist joint sits above the mat with the palm flat on it (measured on the models). */
+let WRIST_OVER_PALM = 0.035;
+export const setWristOverPalm = (v: number) => (WRIST_OVER_PALM = v);
+
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'] as const;
+
+/** The hand's own frame in world space: along the fingers (wrist → middle knuckle) and out of the palm. */
+function palmFrame(rig: Rig, side: Side) {
+  const B = rig.bones;
+  const H = wp(B[side + 'Hand']);
+  const d = wp(B[side + 'HandMiddle1']).sub(H).normalize();
+  // thumb side → little-finger side, the same anatomical way for both hands
+  const across = wp(B[side + 'HandPinky1']).sub(wp(B[side + 'HandIndex1']));
+  const n = new THREE.Vector3().crossVectors(across, d).multiplyScalar(side === 'Left' ? PALM_SIGN : -PALM_SIGN).normalize();
+  return { d, n };
+}
+const PALM_SIGN = 1;
+
+/** Turns a bone so that its frame (a, b) becomes (A, Bt): both pairs orthonormalised first. */
+function alignFrame(bone: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, A: THREE.Vector3, Bt: THREE.Vector3) {
+  const basis = (x: THREE.Vector3, y: THREE.Vector3) => {
+    const X = x.clone().normalize();
+    const Z = new THREE.Vector3().crossVectors(X, y).normalize();
+    const Y = new THREE.Vector3().crossVectors(Z, X);
+    return new THREE.Matrix4().makeBasis(X, Y, Z);
+  };
+  const from = basis(a, b);
+  const to = basis(A, Bt);
+  const r = new THREE.Quaternion().setFromRotationMatrix(to.multiply(from.transpose()));
+  const parentQ = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+  const worldQ = bone.getWorldQuaternion(new THREE.Quaternion());
+  bone.quaternion.copy(parentQ.invert().multiply(r.multiply(worldQ)));
+  bone.updateMatrixWorld(true);
+}
+
+/**
+ * A hand bearing weight lies the way a person puts it on the mat (Down Dog's teachers: tabletop,
+ * plank, down dog): palm flat down, fingers long and a little spread, pointing the way the body
+ * faces (towards the head on all fours, towards the feet with the hands behind), turned slightly
+ * out. The forearm rolls (pronates) to get there, as a real one does, so the wrist doesn't twist;
+ * then the arm reaches until the palm, not the wrist, is on the mat.
+ */
+/**
+ * The model's fingers rest curled: each phalanx is laid along the palm instead, keeping its spread
+ * (`dip` tips them a little towards the palm side, so pads touch the mat). Curls are added from here.
+ */
+function straightenFingers(rig: Rig, side: Side, dip = 0) {
+  const B = rig.bones;
+  const palm = palmFrame(rig, side);
+  for (const fg of [...FINGERS, 'Thumb'] as const) {
+    for (let j = 1; j <= 3; j++) {
+      const bone = B[side + 'Hand' + fg + j];
+      const next = B[side + 'Hand' + fg + (j + 1)] ?? null;
+      if (!bone || !next) continue;
+      const dir = wp(next).sub(wp(bone)).normalize();
+      const flatDir = dir.clone().addScaledVector(palm.n, -dir.dot(palm.n)).addScaledVector(palm.n, dip).normalize();
+      const r = new THREE.Quaternion().setFromUnitVectors(dir, flatDir);
+      const parentQ = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+      const worldQ = bone.getWorldQuaternion(new THREE.Quaternion());
+      bone.quaternion.copy(parentQ.invert().multiply(r.multiply(worldQ)));
+      bone.updateMatrixWorld(true);
+    }
+  }
+}
+
+function plantHand(rig: Rig, side: Side, floor: number) {
+  const B = rig.bones;
+  const hand = B[side + 'Hand'];
+  const fore = B[side + 'ForeArm'];
+  const arm = B[side + 'Arm'];
+  if (!hand || !fore || !arm || !B[side + 'HandMiddle1']) return;
+  const reg = (side === 'Left' ? 'lHand' : 'rHand') as Region;
+  const flat = (v: THREE.Vector3) => v.setY(0);
+  // which way the fingers point
+  const neck = wp(B.Neck);
+  const hips = wp(B.Hips);
+  const lr = wp(B.LeftUpLeg).sub(wp(B.RightUpLeg)).normalize();
+  const frontDown = lr.clone().cross(wp(B.Spine).sub(hips)).normalize().y < 0;
+  let F = flat(frontDown ? neck.clone().sub(hips) : hips.clone().sub(neck));
+  if (F.lengthSq() < 0.01) F = flat(new THREE.Vector3().crossVectors(lr, UP));
+  if (F.lengthSq() < 1e-6) return;
+  F.normalize();
+  // a little out to the hand's own side
+  F.applyAxisAngle(UP, ((side === 'Left' ? 1 : -1) * Math.sign(new THREE.Vector3().crossVectors(F, lr).y || 1) * -12 * Math.PI) / 180);
+  const N = new THREE.Vector3(0, -1, 0);
+  for (let pass = 0; pass < 3; pass++) {
+    // 1. roll the forearm about its own axis so the palm will come down without twisting the wrist
+    const A = wp(hand).sub(wp(fore)).normalize();
+    const straightN = N.clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(F, A));
+    const { n } = palmFrame(rig, side);
+    const np = n.clone().addScaledVector(A, -n.dot(A));
+    const tp = straightN.addScaledVector(A, -straightN.dot(A));
+    if (pass === 0 && np.lengthSq() > 1e-6 && tp.lengthSq() > 1e-6) {
+      const ang = Math.atan2(A.dot(new THREE.Vector3().crossVectors(np, tp)), np.dot(tp));
+      // (only part of it: the rig has no twist bones, so a full roll would pinch the skin at the elbow;
+      // the wrist takes the rest)
+      twistBone(fore, A, Math.max(-45, Math.min(45, ((ang * 180) / Math.PI) * 0.5)));
+    }
+    // 2. the wrist bends the rest of the way: fingers forward, palm down
+    const fr = palmFrame(rig, side);
+    alignFrame(hand, fr.d, fr.n, F, N);
+    straightenFingers(rig, side, -0.06);
+    // 3. the palm, not the wrist, rests on the mat: the arm reaches up or down by the gap
+    const gap = regionMin(rig, [reg])[reg] - floor;
+    if (Math.abs(gap) < 0.006) break;
+    const S = wp(arm);
+    const E = wp(fore);
+    const H = wp(hand);
+    const a = S.distanceTo(E);
+    const b = E.distanceTo(H);
+    const T = H.clone().setY(H.y - gap);
+    const toT = T.clone().sub(S);
+    const dist = Math.min(toT.length(), (a + b) * 0.999);
+    const dirST = toT.normalize();
+    const cosA = Math.max(-1, Math.min(1, (a * a + dist * dist - b * b) / (2 * a * dist)));
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    const pole = E.clone().sub(S);
+    pole.addScaledVector(dirST, -pole.dot(dirST));
+    if (pole.lengthSq() < 1e-6) break;
+    pole.normalize();
+    const elbow = S.clone().addScaledVector(dirST, cosA * a).addScaledVector(pole, sinA * a);
+    pointBone(arm, elbow.clone().sub(S));
+    pointBone(fore, S.clone().addScaledVector(dirST, dist).sub(elbow));
+  }
+  // the arm can't reach a flat palm to the mat (a fold, a triangle): the hand tips down from the
+  // wrist until the finger pads touch, as a body that isn't that flexible does
+  const gapNow = () => regionMin(rig, [reg])[reg] - floor;
+  if (gapNow() > 0.012) {
+    const tilt = (deg: number) => {
+      const fr = palmFrame(rig, side);
+      const axis = new THREE.Vector3().crossVectors(fr.d, fr.n).normalize();
+      twistBone(hand, axis, deg);
+    };
+    let total = 0;
+    for (let i = 0; i < 16 && gapNow() > 0.004 && total < 75; i++) {
+      tilt(5);
+      total += 5;
+      if (gapNow() < -0.004) {
+        tilt(-5);
+        total -= 5;
+        break;
+      }
+    }
+  }
+}
 /** How much each phalanx bends when the hand closes: knuckle, middle and end joints. */
 const CURL = [62, 95, 60];
 
@@ -1042,22 +1301,65 @@ function shapeHands(rig: Rig, f: Figure, sup: Supports) {
     const pinky = B[side + 'HandPinky1'];
     if (!hand || !idx || !pinky) continue;
     const flat = sup[side].hand;
-    const curl = flat ? 0 : (f[24] ?? 0.22);
+    // fingers start from their rest shape every time (bends never pile up from one pose to the next)
+    for (const fg of [...FINGERS, 'Thumb'] as const) {
+      for (let j = 1; j <= 3; j++) {
+        const bone = B[side + 'Hand' + fg + j];
+        if (bone) bone.quaternion.copy(rest(bone));
+      }
+    }
+    hand.updateMatrixWorld(true);
+    if (flat) plantHand(rig, side, solvedFloor);
+    // a free hand carries on the line of the forearm (a dropped wrist reads as a lifeless hand);
+    // hanging by the side it softens a little towards the palm
+    const foreDir = wp(hand).sub(wp(B[side + 'ForeArm'])).normalize();
+    const raise = Math.acos(Math.max(-1, Math.min(1, -foreDir.y))); // 0 = hanging, π = overhead
+    if (!flat) {
+      const fr = palmFrame(rig, side);
+      const n = fr.n.clone().addScaledVector(foreDir, -fr.n.dot(foreDir));
+      if (n.lengthSq() > 1e-6) {
+        const soften = raise < 0.8 ? 10 : 0;
+        const along = foreDir.clone().applyAxisAngle(new THREE.Vector3().crossVectors(foreDir, n).normalize(), (-soften * Math.PI) / 180);
+        alignFrame(hand, fr.d, fr.n, along, n.normalize());
+      }
+      straightenFingers(rig, side);
+    }
+    // how much the fingers close: given by the pose, else alive — long and active when the arm reaches
+    // out or up (warriors, arms overhead), softly curled when it hangs or rests
+    // (judged on the upper arm: a forearm resting forward on the knees is still a relaxed arm)
+    const upper = wp(B[side + 'ForeArm']).sub(wp(B[side + 'Arm'])).normalize();
+    const lift = Math.acos(Math.max(-1, Math.min(1, -upper.y)));
+    const k = Math.max(0, Math.min(1, (lift - 0.9) / 0.6));
+    const curl = flat ? 0 : (f[24] ?? 0.3 - 0.24 * k * k * (3 - 2 * k));
     // the knuckle line: across the hand, oriented the same way anatomically for both hands
     const across = () => (side === 'Right' ? wp(B[side + 'HandPinky1']).sub(wp(B[side + 'HandIndex1'])) : wp(B[side + 'HandIndex1']).sub(wp(B[side + 'HandPinky1']))).normalize();
     // (about the knuckle line, a negative turn closes towards the palm)
     if (bend && !flat) twistBone(hand, across(), bend);
     if (!curl) continue;
-    for (const fg of FINGERS) {
+    // each finger a little more curled than the one before it, as relaxed hands are
+    FINGERS.forEach((fg, i) => {
+      const c = curl * [0.75, 1, 1.15, 1.3][i];
       for (let j = 1; j <= 3; j++) {
         const bone = B[side + 'Hand' + fg + j];
-        if (bone) twistBone(bone, across(), -CURL[j - 1] * curl);
+        if (bone) twistBone(bone, across(), -CURL[j - 1] * c);
       }
-    }
+    });
     // the thumb folds in less and towards the palm
     for (let j = 2; j <= 3; j++) {
       const bone = B[side + 'HandThumb' + j];
       if (bone) twistBone(bone, across(), -35 * curl);
+    }
+    // a free hand lying by the body (locust, lying down) never sinks into the mat: it turns up at
+    // the wrist until it rests on it
+    if (!flat) {
+      const reg = (side === 'Left' ? 'lHand' : 'rHand') as Region;
+      for (let i = 0; i < 14 && regionMin(rig, [reg])[reg] < solvedFloor - 0.008; i++) {
+        const fr = palmFrame(rig, side);
+        // tip the fingers up, away from the floor, whichever way the palm faces
+        const axis = new THREE.Vector3().crossVectors(fr.d, UP);
+        if (axis.lengthSq() < 1e-6) break;
+        twistBone(hand, axis.normalize(), 6);
+      }
     }
   }
 }
@@ -1081,8 +1383,9 @@ function groundHands(rig: Rig, floor: number, aim: Aim, sup: Supports, tips = tr
     const b = E.distanceTo(H);
     // wrist a few cm above the floor: with the palm laid flat, the palm then rests on it
     const handReg = (side === 'Left' ? 'lHand' : 'rHand') as Region;
-    // keep the wrist-to-palm offset of a flat hand (about a palm's thickness)
-    const T = new THREE.Vector3(H.x, floor + Math.max(0.03, Math.min(0.08, H.y - regionMin(rig, [handReg])[handReg])), H.z);
+    // the wrist a palm's thickness above the mat: the hand is then laid flat on it (plantHand)
+    void handReg;
+    const T = new THREE.Vector3(H.x, floor + WRIST_OVER_PALM, H.z);
     // only hands that should be on the floor: close to it already, or hanging below the shoulder
     const toT = T.clone().sub(S);
     const need = toT.length();
@@ -1153,12 +1456,22 @@ export interface View3D {
   effort?: number;
   /** Standing poses whose back heel stays on the mat (warriors, triangle, side angle, pyramid). */
   heelDown?: boolean;
+  /** Yoga and Pilates are done barefoot (as in Down Dog's classes); HIIT in trainers. */
+  barefoot?: boolean;
+  /** In a transition between two poses on the floor: the pelvis stays down. */
+  grounded?: boolean;
+  /** The supports change under the body here: the renderer lets it settle over a few tenths of a second. */
+  settle?: boolean;
+  /** Framing tighter than needed to fit the body (< 1: a closer shot), and an id that changes at each camera cut. */
+  zoom?: number;
+  shot?: number;
 }
 
 /** How far the back of the body reaches, along the direction it faces away from (world). */
 function backMost(rig: Rig, back: THREE.Vector3, regions: Region[] = ['hips', 'back', 'head']) {
   let m = -Infinity;
   for (const { mesh, verts } of rig.contactVerts) {
+    if (!mesh.visible) continue;
     for (const r of regions) {
       for (const i of verts[r] ?? []) {
         mesh.getVertexPosition(i, cv);
@@ -1179,6 +1492,7 @@ function measure(rig: Rig) {
   // than every vertex: skinning all ~40k vertices of the subdivided body costs too much per frame
   box.makeEmpty();
   for (const { mesh, verts } of rig.contactVerts) {
+    if (!mesh.visible) continue;
     mesh.updateMatrixWorld();
     for (const list of Object.values(verts)) {
       for (const i of list!) {
@@ -1205,8 +1519,8 @@ const solvedCache = new Map<string, Solved>();
 /** For checks: forget solved poses, so the next solve of each pose runs again. */
 export const clearSolveCache = () => solvedCache.clear();
 /** Solving takes a few ms (skin measurements): reps loop through the same poses, so keep them. */
-function solve(rig: Rig, f: Figure, breath: number, yaw: number, heelDown = false): Supports {
-  const key = rig.root.uuid + '|' + yaw.toFixed(0) + '|' + breath.toFixed(1) + '|' + (heelDown ? 'H' : '') + f.map((x) => x.toFixed(0)).join(',');
+function solve(rig: Rig, f: Figure, breath: number, yaw: number, heelDown = false, grounded = false): Supports {
+  const key = rig.root.uuid + '|' + yaw.toFixed(0) + '|' + breath.toFixed(1) + '|' + (heelDown ? 'H' : '') + (grounded ? 'G' : '') + f.map((x) => x.toFixed(0)).join(',');
   const hit = solvedCache.get(key);
   const bones = Object.values(rig.bones);
   if (hit) {
@@ -1218,6 +1532,11 @@ function solve(rig: Rig, f: Figure, breath: number, yaw: number, heelDown = fals
     return hit.sup;
   }
   feetRule.heelDown = heelDown;
+  feetRule.grounded = grounded;
+  // (knees bent and fallen open: a straddle with long legs keeps its toes up)
+  feetRule.openSeat = (f[13] ?? 0) >= 40 && Math.abs(within(f[0], 180, -180, 180)) < 40 && Math.abs(within(f[6], f[7], -180, 180)) > 60;
+  // chest lifted in a backbend over legs reaching back along the floor: upward dog, not a plank
+  feetRule.pointed = (f[10] ?? 0) < -5 && f[0] > 100 && f[6] < -55 && f[8] < -55;
   const sup = solveNow(rig, f, breath, yaw);
   clearThighs(rig, sup);
   measure(rig);
@@ -1247,6 +1566,7 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
     lastSolve.lying = lying;
     if (pass === 0 && reachOnly) handsAdded = true;
     fixed ??= { supports, seat, lying, headDown };
+    feetRule.held = !lying && !seat && (supports.Left.hand || supports.Right.hand) && !supports.Left.knee && !supports.Right.knee;
     // feet flat first (the floor is measured from the soles), and again after the legs move
     placeFeet(rig, supports, aim, yaw);
     settleLegs(rig, supports, aim, seat, lying, headDown);
@@ -1273,6 +1593,7 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
         placeFeet(rig, supports, aim, yaw);
       }
     }
+    if (legFloor !== null) liftFeet(rig, legFloor, aim);
     measure(rig);
     // the floor is where the supports were settled; the mesh may dip a few mm into the mat
     // (soles, toes), which reads as contact, rather than lifting every other support off it
@@ -1390,10 +1711,10 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
  * of the toes against the floor (degrees, + = pointing up), ball and ankle heights, and how far the
  * hand is from the side of the thigh (negative = inside it).
  */
-export function inspectLimbs(f: Figure, model: FigureModel = 'female', yaw = 0, heelDown = false, breath = 0) {
+export function inspectLimbs(f: Figure, model: RigName = 'female', yaw = 0, heelDown = false, breath = 0, grounded = false) {
   const rig = rigs.get(model);
   if (!rig) return null;
-  const sup = solve(rig, f, breath, yaw, heelDown);
+  const sup = solve(rig, f, breath, yaw, heelDown, grounded);
   const B = rig.bones;
   const pitch = (v: THREE.Vector3) => Math.round((Math.asin(Math.max(-1, Math.min(1, v.clone().normalize().y))) * 180) / Math.PI);
   const out: Record<string, unknown> = { supports: sup };
@@ -1422,7 +1743,7 @@ const REGIONS: Record<string, RegExp> = REGION_BONES;
  * For checks: poses a figure and returns, for each body region, the height of its lowest
  * vertex above the floor (metres). A region that should rest on the mat must be ~0.
  */
-export function inspectContacts(f: Figure, model: FigureModel = 'female', yaw = 0): { heights: Record<string, number>; supports: string[] } | null {
+export function inspectContacts(f: Figure, model: RigName = 'female', yaw = 0): { heights: Record<string, number>; supports: string[] } | null {
   const rig = rigs.get(model);
   if (!rig) return null;
   const sup = solve(rig, f, 0, yaw);
@@ -1467,7 +1788,7 @@ export function inspectContacts(f: Figure, model: FigureModel = 'female', yaw = 
  * held under the supports instead of being re-centred on the body's bounding box every frame, so
  * planted feet don't slide over it when the arms move.
  */
-type Motion = { ts: number; dt: number; snap: boolean; model: FigureModel; q: THREE.Quaternion[]; root: THREE.Quaternion; ground: number; planted: Record<string, THREE.Vector3>; stage: THREE.Vector3; camOff: THREE.Vector3; d: number };
+type Motion = { shot?: number; ts: number; dt: number; snap: boolean; model: RigName; q: THREE.Quaternion[]; root: THREE.Quaternion; ground: number; planted: Record<string, THREE.Vector3>; stage: THREE.Vector3; camOff: THREE.Vector3; d: number };
 const motions = new WeakMap<CanvasRenderingContext2D, Motion>();
 const POSE_TAU = 0.07;
 const FLOOR_TAU = 0.1;
@@ -1486,7 +1807,7 @@ function plantedPoints(rig: Rig, sup: Supports): Record<string, THREE.Vector3> {
   return out;
 }
 
-function follow(ctx: CanvasRenderingContext2D, rig: Rig, model: FigureModel, sup: Supports): Motion {
+function follow(ctx: CanvasRenderingContext2D, rig: Rig, model: RigName, sup: Supports, slow = false): Motion {
   const now = performance.now();
   const bones = Object.values(rig.bones);
   const centreXZ = () => new THREE.Vector3((box.min.x + box.max.x) / 2, 0, (box.min.z + box.max.z) / 2);
@@ -1500,7 +1821,9 @@ function follow(ctx: CanvasRenderingContext2D, rig: Rig, model: FigureModel, sup
   m.dt = Math.min(0.1, (now - m.ts) / 1000);
   m.ts = now;
   m.snap = false;
-  const a = 1 - Math.exp(-m.dt / POSE_TAU);
+  // moving between two poses on the floor the supports change under the body (sitting back from
+  // all fours, lying down from sitting): it settles over a few tenths of a second, never in a frame
+  const a = 1 - Math.exp(-m.dt / (slow ? 0.16 : POSE_TAU));
   bones.forEach((b, i) => {
     m!.q[i].slerp(b.quaternion, a);
     b.quaternion.copy(m!.q[i]);
@@ -1509,7 +1832,7 @@ function follow(ctx: CanvasRenderingContext2D, rig: Rig, model: FigureModel, sup
   rig.root.quaternion.copy(m.root);
   rig.root.updateMatrixWorld(true);
   measure(rig);
-  m.ground += (solvedFloor - m.ground) * (1 - Math.exp(-m.dt / FLOOR_TAU));
+  m.ground += (solvedFloor - m.ground) * (1 - Math.exp(-m.dt / (slow ? 0.35 : FLOOR_TAU)));
   // Planted hands and feet stay put on the mat. The skeleton is solved around a fixed pelvis, so
   // when a squat lowers the hips it is the feet that move in the solver's frame: the mat moves with
   // whatever stayed planted since the last frame. A support that just landed or lifted moves nothing.
@@ -1532,7 +1855,11 @@ function follow(ctx: CanvasRenderingContext2D, rig: Rig, model: FigureModel, sup
 
 export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number, h: number, model: FigureModel, breath = 0, floorAt = 0.84, view: View3D = {}): boolean {
   const r = getRenderer();
-  const rig = rigs.get(model);
+  // barefoot classes use the body without trainers; until it has loaded, the one in trainers stands in
+  const bare: RigName = `${model}-barefoot`;
+  const name: RigName = view.barefoot && rigs.has(bare) ? bare : model;
+  if (view.barefoot && name !== bare) load(bare);
+  const rig = rigs.get(name);
   if (!r || !rig) {
     load(model);
     return false;
@@ -1541,9 +1868,9 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
   for (const other of rigs.values()) if (other !== rig) scene.remove(other.root);
   // with a clock the breath is drawn by the living-body layer; the solve uses the same neutral chest as still pictures
   const live = view.t !== undefined;
-  const sup = solve(rig, f, live ? 0 : breath, view.yaw ?? 0, !!view.heelDown);
+  const sup = solve(rig, f, live ? 0 : breath, view.yaw ?? 0, !!view.heelDown, !!view.grounded);
   // a moving figure keeps a memory of the last frame: pose, floor and room move continuously
-  const mo = live ? follow(ctx, rig, model, sup) : null;
+  const mo = live ? follow(ctx, rig, name, sup, !!(view.grounded || view.settle)) : null;
   const ground = mo ? mo.ground : solvedFloor;
   contact.scale.set(Math.max(0.5, box.max.x - box.min.x) * 1.1, Math.max(0.5, box.max.z - box.min.z) * 1.1, 1);
   const centre = new THREE.Vector3((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2);
@@ -1589,12 +1916,17 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
   }
   // never closer than for a 1.2 m figure, so compact poses (child's pose) aren't blown up
   d = Math.max(d, 0.6 / (tanV * band) + 0.3);
+  // closer shots frame the body tighter (they may crop it, as a close shot does)
+  d *= Math.max(0.5, Math.min(1, view.zoom ?? 1));
   let st: { d: number; t: THREE.Vector3 };
   if (mo) {
     // a tripod in the room: it moves with the floor, never with an arm or a leg, and only reframes
     // slowly when the body changes level (standing ↔ lying); it backs away quickly if the body would leave the frame
     const off = centre.clone().sub(stage.position);
-    if (mo.snap) {
+    // a cut to another shot jumps straight to its framing, like a film edit
+    const cut = view.shot !== undefined && mo.shot !== undefined && view.shot !== mo.shot;
+    mo.shot = view.shot;
+    if (mo.snap || cut) {
       mo.camOff.copy(off);
       mo.d = d;
     } else {
@@ -1639,7 +1971,7 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
  * folded past their range, knees bent backwards, the hip stretched far behind the trunk, a hand,
  * foot, elbow or knee inside the trunk. Each entry is a short code with the measured value.
  */
-export function inspectAnatomy(f: Figure, model: FigureModel = 'female', yaw = 0): string[] | null {
+export function inspectAnatomy(f: Figure, model: RigName = 'female', yaw = 0): string[] | null {
   const rig = rigs.get(model);
   if (!rig) return null;
   solve(rig, f, 0, yaw);

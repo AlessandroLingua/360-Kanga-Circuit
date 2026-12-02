@@ -33,14 +33,14 @@ const YOGA_CORE: Move[] = [
     name: n('Standing Forward Fold', 'Piegamento in avanti in piedi', 'Flexión hacia adelante de pie', 'Flexion avant debout', 'Stehende Vorbeuge', 'Flexão à frente em pé'),
     cue: c('Hinge at the hips, bend the knees as much as you need, let the head hang heavy and release the neck.', 'Piegati dalle anche, fletti le ginocchia quanto serve, lascia la testa pesante e rilassa il collo.'),
     short: c('Fold forward, head heavy.', 'Piegati in avanti, testa pesante.'),
-    focus: ['hamstrings', 'flexibility', 'lowerBack'], styles: ALL, frames: [[22, 8, -76, 24, -76, 24, 12, -9, 12, -9, 8]],
+    focus: ['hamstrings', 'flexibility', 'lowerBack'], styles: ALL, frames: [[18, 6, -22, 4, -22, 4, 14, -14, 14, -14, 8]],
   }),
   y({
     id: 'ardhaUttanasana', sanskrit: 'Ardha Uttanasana', position: 'standing', level: 1, intensity: 2,
     name: n('Half Lift', 'Mezzo sollevamento', 'Media elevación', 'Demi-flexion', 'Halbe Vorbeuge', 'Meia elevação'),
     cue: c('Hands to the shins, lengthen the spine forward so the back is long and flat, gaze slightly ahead.', 'Mani sugli stinchi, allunga la colonna in avanti con la schiena piatta, sguardo leggermente avanti.'),
     short: c('Lengthen the spine.', 'Allunga la colonna.'),
-    focus: ['hamstrings', 'spineMobility'], styles: ALL, frames: [[94, 100, -50, -42, -50, -42, 12, -9, 12, -9]],
+    focus: ['hamstrings', 'spineMobility'], styles: ALL, frames: [[100, 100, -25, -60, -25, -60, 8, -4, 8, -4]],
   }),
   y({
     id: 'plank', sanskrit: 'Phalakasana', position: 'armBalance', level: 1, intensity: 3,
@@ -61,7 +61,7 @@ const YOGA_CORE: Move[] = [
     name: n('Upward-Facing Dog', 'Cane a testa in su', 'Perro boca arriba', 'Chien tête en haut', 'Heraufschauender Hund', 'Cão olhando para cima'),
     cue: c('Press into the hands and tops of the feet, lift the thighs off the mat, roll the shoulders back and open the chest.', 'Spingi su mani e dorso dei piedi, solleva le cosce dal tappetino, ruota le spalle indietro e apri il petto.'),
     short: c('Open the chest.', 'Apri il petto.'),
-    focus: ['backbends', 'chestOpening'], styles: ['vinyasa', 'ashtanga', 'sunSalutation'], frames: [[145, 160, 5, 0, 5, 0, -86, -88, -86, -88, -10]],
+    focus: ['backbends', 'chestOpening'], styles: ['vinyasa', 'ashtanga', 'sunSalutation'], frames: [[132, 165, 0, 0, 0, 0, -83, -85, -83, -85, -14]],
   }),
   y({
     id: 'cobra', sanskrit: 'Bhujangasana', position: 'prone', level: 1, intensity: 2,
@@ -80,6 +80,15 @@ const YOGA_CORE: Move[] = [
     // ~50° to the mat, heels reaching down (angles checked on the 3D model, which reaches the mat
     // without stepping the feet back; the flat figure's shorter arms leave its feet a little up)
     frames: [[40, 28, 40, 40, 40, 40, -27, -27, -27, -27]],
+  }),
+  y({
+    id: 'threeLeggedDog', sanskrit: 'Eka Pada Adho Mukha Svanasana', position: 'inverted', level: 2, intensity: 3.3, bilateral: true,
+    name: n('Three-Legged Dog', 'Cane a tre zampe', 'Perro de tres patas', 'Chien à trois pattes', 'Dreibeiniger Hund', 'Cão de três pernas'),
+    cue: c('From down dog, lift one leg high behind you in line with the spine, hips square, the standing heel reaching down.', 'Dal cane a testa in giù, solleva una gamba alta dietro di te in linea con la schiena, fianchi paralleli, il tallone a terra che scende.'),
+    short: c('Leg high, hips square.', 'Gamba alta, fianchi paralleli.'),
+    focus: ['hamstrings', 'shoulders', 'balance'], styles: ['vinyasa', 'hatha', 'ashtanga'],
+    // down dog with one leg lifted in line with the trunk, as Down Dog's teachers show it
+    frames: [[40, 28, 40, 40, 40, 40, -140, -140, -27, -27]],
   }),
   y({
     id: 'lowLunge', sanskrit: 'Anjaneyasana', position: 'kneeling', level: 1, intensity: 2.5, bilateral: true,
@@ -170,7 +179,7 @@ const YOGA_CORE: Move[] = [
     name: n('Eagle', 'Aquila', 'Águila', 'Aigle', 'Adler', 'Águia'),
     cue: c('Sit low, cross one thigh over the other, wrap the arms and lift the elbows to shoulder height.', 'Scendi, incrocia una coscia sull\'altra, avvolgi le braccia e solleva i gomiti all\'altezza delle spalle.'),
     short: c('Wrap and squeeze.', 'Avvolgi e stringi.'),
-    focus: ['balance', 'shoulders', 'neckUpperBack'], styles: ['vinyasa', 'hatha'], frames: [[165, 175, 100, 170, 100, 160, 40, -10, 45, -15]],
+    focus: ['balance', 'shoulders', 'neckUpperBack'], styles: ['vinyasa', 'hatha'], frames: [[165, 175, 100, 170, 100, 160, 55, -10, 45, -15, 0, 0, 0, 0, 0, 0, -30, 0, 0, -18, -30, -30]],
   }),
   y({
     id: 'dancer', sanskrit: 'Natarajasana', position: 'standing', level: 4, intensity: 4, bilateral: true,
@@ -198,7 +207,7 @@ const YOGA_CORE: Move[] = [
     name: n('Garland Squat', 'Ghirlanda', 'Guirnalda', 'Guirlande', 'Girlande', 'Guirlanda'),
     cue: c('Feet wide, toes out, sink the hips low, press the elbows into the inner knees and lift the chest.', 'Piedi larghi, punte fuori, porta i fianchi in basso, premi i gomiti contro le ginocchia e solleva il petto.'),
     short: c('Low squat, chest lifted.', 'Accovacciati, petto alto.'),
-    focus: ['hipOpeners', 'lowerBack'], styles: ['vinyasa', 'hatha', 'gentle', 'yin'], frames: [[170, 175, 40, 170, 40, 170, 95, -12, 95, -12]],
+    focus: ['hipOpeners', 'lowerBack'], styles: ['vinyasa', 'hatha', 'gentle', 'yin'], frames: [[170, 175, 35, -110, 35, -110, 120, -22, 120, -22, 0, 0, 0, 50, 0]],
   }),
   // ───────────── kneeling ─────────────
   y({
@@ -214,7 +223,7 @@ const YOGA_CORE: Move[] = [
     cue: c('Inhale to drop the belly and lift the gaze, exhale to round the spine and draw the chin toward the chest.', 'Inspira, lascia scendere la pancia e solleva lo sguardo; espira, arrotonda la schiena e porta il mento verso il petto.'),
     short: c('Move with the breath.', 'Muoviti con il respiro.'),
     focus: ['spineMobility', 'lowerBack', 'neckUpperBack'], styles: ['vinyasa', 'hatha', 'gentle'],
-    frames: [[108, 150, 0, 0, 0, 0, 0, -90, 0, -90, -12], [100, 50, 0, 0, 0, 0, 0, -90, 0, -90, 14]],
+    frames: [[110, 160, 0, 0, 0, 0, 0, -90, 0, -90, -24], [100, 50, 0, 0, 0, 0, 0, -90, 0, -90, 14]],
   }),
   y({
     id: 'child', sanskrit: 'Balasana', position: 'kneeling', level: 1, intensity: 1,
@@ -363,7 +372,7 @@ const YOGA_CORE: Move[] = [
     name: n('Bow', 'Arco', 'Arco', 'Arc', 'Bogen', 'Arco'),
     cue: c('Bend the knees and hold the ankles, kick the feet into the hands to lift the chest and thighs.', 'Piega le ginocchia e prendi le caviglie, spingi i piedi nelle mani per sollevare petto e cosce.'),
     short: c('Kick back, lift up.', 'Spingi indietro, sali.'),
-    focus: ['backbends', 'chestOpening', 'quads'], styles: ['vinyasa', 'hatha', 'ashtanga'], frames: [[120, 135, -120, -120, -120, -120, -75, 150, -75, 150, -10]],
+    focus: ['backbends', 'chestOpening', 'quads'], styles: ['vinyasa', 'hatha', 'ashtanga'], frames: [[118, 133, -100, -100, -100, -100, -70, 150, -70, 150, -12]],
   }),
   // ───────────── supine ─────────────
   y({
@@ -393,7 +402,7 @@ const YOGA_CORE: Move[] = [
     name: n('Happy Baby', 'Bambino felice', 'Bebé feliz', 'Bébé heureux', 'Glückliches Baby', 'Bebê feliz'),
     cue: c('Hold the outer edges of the feet, knees toward the armpits, let the low back melt into the mat.', 'Prendi il bordo esterno dei piedi, ginocchia verso le ascelle, lascia la bassa schiena sciogliersi sul tappetino.'),
     short: c('Rock gently.', 'Dondola dolcemente.'),
-    focus: ['hipOpeners', 'lowerBack'], styles: ['vinyasa', 'hatha', 'gentle', 'yin'], frames: [[-90, -92, 160, 170, 160, 170, -150, 180, -150, 180, 0, 0, 0, 25, 25]],
+    focus: ['hipOpeners', 'lowerBack'], styles: ['vinyasa', 'hatha', 'gentle', 'yin'], frames: [[-90, -92, 175, 180, 175, 180, -100, 180, -100, 180, 0, 0, 0, 30, 10, 0, 28]],
   }),
   y({
     id: 'kneesToChest', sanskrit: 'Apanasana', position: 'supine', level: 1, intensity: 1,
@@ -443,7 +452,7 @@ const YOGA_CORE: Move[] = [
     name: n('Forearm Plank', 'Plank sugli avambracci', 'Plancha de antebrazos', 'Planche sur avant-bras', 'Unterarmstütz', 'Prancha nos antebraços'),
     cue: c('Elbows under the shoulders, press the forearms down, draw the navel in and keep the hips level.', 'Gomiti sotto le spalle, premi gli avambracci, porta l\'ombelico dentro e mantieni i fianchi in linea.'),
     short: c('Hold strong.', 'Tieni forte.'),
-    focus: ['core', 'shoulders'], styles: ['vinyasa', 'hatha'], frames: [[100, 100, 0, 90, 0, 90, -78, -78, -78, -78]],
+    focus: ['core', 'shoulders'], styles: ['vinyasa', 'hatha'], frames: [[99, 99, 0, 90, 0, 90, -80, -80, -80, -80]],
   }),
   y({
     id: 'sidePlank', sanskrit: 'Vasisthasana', position: 'armBalance', level: 3, intensity: 4, bilateral: true,
@@ -465,14 +474,14 @@ const YOGA_CORE: Move[] = [
     cue: c('Hands planted, knees high on the backs of the arms, shift the weight forward and lift one foot then the other.', 'Mani ben piantate, ginocchia alte sul retro delle braccia, sposta il peso in avanti e solleva un piede poi l\'altro.'),
     short: c('Lean forward, lift.', 'Sporgiti in avanti, sali.'),
     focus: ['armBalances', 'armStrength', 'core'], styles: ['vinyasa', 'hatha'], // elbows bent, knees resting on the upper arms, hips up and the feet lifted off the mat
-    frames: [[85, 100, -25, 15, -25, 15, 50, -80, 50, -80, 10, 0, 0, 28, 20]],
+    frames: [[75, 100, -40, 5, -40, 5, 62, -115, 62, -115, 10, 0, 0, 22, 12]],
   }),
   y({
     id: 'headstand', sanskrit: 'Salamba Sirsasana', position: 'inverted', level: 5, intensity: 4.5,
     name: n('Supported Headstand', 'Verticale sulla testa', 'Parada de cabeza', 'Posture sur la tête', 'Kopfstand', 'Parada de cabeça'),
     cue: c('Forearms down with fingers interlaced, crown of the head lightly down, walk the feet in and lift the legs with control.', 'Avambracci a terra con le dita intrecciate, sommità della testa appoggiata, avvicina i piedi e solleva le gambe con controllo.'),
     short: c('Lift with control.', 'Sali con controllo.'),
-    focus: ['inversions', 'core', 'shoulders', 'armBalances'], styles: ['hatha', 'ashtanga', 'vinyasa'], frames: [[0, 0, 20, -90, 20, -90, 180, 180, 180, 180]],
+    focus: ['inversions', 'core', 'shoulders', 'armBalances'], styles: ['hatha', 'ashtanga', 'vinyasa'], frames: [[0, 0, -15, 90, -15, 90, 180, 180, 180, 180]],
   }),
   // ───────────── rest ─────────────
   y({

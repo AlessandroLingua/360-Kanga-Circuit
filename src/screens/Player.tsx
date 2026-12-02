@@ -3,7 +3,7 @@ import { MusicEngine } from '../audio/music';
 import { isSpeaking, listTeachers, pauseSpeaking, setVoiceVolume, speak, stopSpeaking, type Teacher } from '../audio/voice';
 import { prefetchNeural } from '../audio/neural';
 import { FigureCanvas } from '../components/FigureCanvas';
-import { figureAt, getMove, indexAt, nextPreviewAt, offsets, type FigureFrame } from '../engine/animate';
+import { figureAt, getMove, indexAt, offsets, type FigureFrame } from '../engine/animate';
 import { moveName } from '../engine/cues';
 import { breathWords } from '../engine/mind';
 import type { Figure, MusicGenre, Session } from '../engine/types';
@@ -22,11 +22,11 @@ const SUB_FLOOR = 0.7;
 const PLAYER_GENRES: MusicGenre[] = ['ambient', 'pianoStrings', 'acoustic', 'lofi', 'altBeats', 'electronic', 'hipHop', 'rock', 'brainWaves', 'nature', 'silent'];
 
 /**
- * Music/voice balance: 0 = mostly music, 0.5 = both full, 1 = mostly voice.
- * Neither side ever goes fully silent: the slider is a balance, not a mute.
+ * Music/voice balance: 0 = music only, 0.5 = both full, 1 = voice only.
+ * Each side stays at full volume up to the middle and fades to silence at the far end.
  */
-const musicShare = (mix: number) => 0.1 + 0.9 * Math.min(1, 2 * (1 - mix));
-const voiceShare = (mix: number) => 0.25 + 0.75 * Math.min(1, 2 * mix);
+const musicShare = (mix: number) => Math.max(0, Math.min(1, 2 * (1 - mix)));
+const voiceShare = (mix: number) => Math.max(0, Math.min(1, 2 * mix));
 
 /** Seconds a subtitle stays on screen: roughly reading/speaking time. */
 const subtitleTime = (text: string) => Math.max(3.5, text.split(/\s+/).length * 0.45 + 1.5);
@@ -50,8 +50,6 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
   const [showSubs, setShowSubs] = useState(audio.subtitles);
 
   const frameRef = useRef<FigureFrame | null>(null);
-  // during rests: the coming exercise, looping in the corner preview
-  const nextRef = useRef<FigureFrame | null>(null);
   // the clock starts paused and only runs once the voice is loaded, so the first instruction is never lost
   const clock = useRef({ base: 0, t0: performance.now(), paused: true });
   const fired = useRef(new Set<string>());
@@ -108,6 +106,8 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
     setSubtitle(text);
     subtitleUntil.current = performance.now() + subtitleTime(text) * 1000;
     if (!teacher.current) return;
+    // slider all the way to music: no voice at all (and no music ducking for a silent voice)
+    if (voiceShare(getState().audio.voiceMix ?? 0.5) <= 0) return;
     speak(text, teacher.current, { interrupt, onStart: () => music.current?.duck(true), onEnd: () => music.current?.duck(false) });
   };
 
@@ -171,7 +171,6 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
       }
       music.current?.setIntensity(seg.intensity);
       frameRef.current = figureAt(session, i, se);
-      nextRef.current = nextPreviewAt(session, i, se);
       const ts = performance.now();
       if (ts - lastUi > 200) {
         lastUi = ts;
@@ -299,17 +298,35 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
   const [flash, setFlash] = useState('');
   const lastPhase = useRef('');
   const flashTimer = useRef(0);
-  useEffect(() => {
-    if (!ready) return;
-    const ph = session.segments[idx].phase;
-    if (ph === lastPhase.current) return;
-    lastPhase.current = ph;
-    const label = phaseLabel(ph, lang);
-    if (!label) return;
+  const showFlash = (label: string) => {
     setFlash(label);
     clearTimeout(flashTimer.current);
     flashTimer.current = window.setTimeout(() => setFlash(''), 2600);
+  };
+  useEffect(() => {
+    if (!ready) return;
+    const sg = session.segments[idx];
+    // as in Down Dog's HIIT: every rest opens with "NEXT UP" while the next move is demonstrated
+    if (sg.kind === 'rest' && sg.moveId) return showFlash(t('nextUpBig'));
+    const ph = sg.phase;
+    if (ph === lastPhase.current) return;
+    lastPhase.current = ph;
+    const label = phaseLabel(ph, lang);
+    if (label) showFlash(label);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx, ready, session, lang]);
+  // "HALFWAY" in the middle of a HIIT work interval
+  const halfDone = useRef(-1);
+  const hiit = session.discipline === 'hiit';
+  useEffect(() => {
+    const sg = session.segments[idx];
+    if (!hiit || !ready || sg.kind !== 'move' || sg.duration < 20 || halfDone.current === idx) return;
+    if (elapsed - offs[idx] >= sg.duration / 2) {
+      halfDone.current = idx;
+      showFlash(t('halfway'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elapsed, idx, ready]);
 
   // the strip of upcoming exercises: one card per move, both sides of a pose share a card
   const strip = useMemo(() => {
@@ -365,6 +382,11 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
   const changeMix = (mix: number) => {
     music.current?.setVolume(getState().audio.musicVolume * musicShare(mix));
     setVoiceVolume(voiceShare(mix));
+    // a sentence already being spoken keeps its volume in browser speech: cut it when the voice goes to zero
+    if (voiceShare(mix) <= 0) {
+      stopSpeaking();
+      music.current?.duck(false);
+    }
     setState((s) => ({ audio: { ...s.audio, voiceMix: mix } }));
   };
 
@@ -389,17 +411,21 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
           <FigureCanvas frameRef={frameRef} floorAt={showSubs ? SUB_FLOOR : undefined} />
         )}
         {flash && <div className="phase-flash" key={flash}>{flash}</div>}
-        {seg.kind === 'rest' && <div className="rest-badge">{t('rest')} · {Math.ceil(segLeft)}</div>}
-        {isRest && nextMove && !audioOnly && (
-          <div className="next-preview" aria-label={`${t('upNext')}: ${moveName(nextMove, { lang, sanskrit: false })}`}>
-            <FigureCanvas frameRef={nextRef} className="next-canvas" floorAt={0.9} />
-            <span>{t('upNext')}</span>
-          </div>
-        )}
+        {/* the last three seconds of a HIIT interval count down big in the middle */}
+        {hiit && ready && !waiting && segLeft > 0 && segLeft <= 3 && <div className="count-big" key={Math.ceil(segLeft)}>{Math.ceil(segLeft)}</div>}
         {showSubs && subtitle && <div className="subtitle">{subtitle}</div>}
         {!ready && <div className="loading-badge">…</div>}
         {ready && waiting && <div className="tap-start">{t('tapToStart')}</div>}
         {paused && !waiting && <button className="paused-overlay" onClick={(e) => (e.stopPropagation(), togglePause())} aria-label={t('resume')}><Icon name="play" size={34} /></button>}
+      </div>
+
+      {/* with the controls hidden, Down Dog keeps the exercise name and the music in the corners */}
+      <div className="pl-hud" aria-hidden={show}>
+        <span className="pl-hud-name">
+          {isRest && nextMove ? moveName(nextMove, { lang, sanskrit: false }) : isRest ? t('rest') : move ? moveName(move, { lang, sanskrit: false }) : seg.title}
+          {hiit && <b>{Math.ceil(segLeft)}</b>}
+        </span>
+        <span>{t(`g_${audio.genre}`)}</span>
       </div>
 
       {/* top bar: exit · music/voice balance · music */}
