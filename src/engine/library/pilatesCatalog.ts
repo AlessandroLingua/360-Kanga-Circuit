@@ -104,7 +104,7 @@ const variations: Record<string, Family> = {
   'curl da seduti con sollevamento di un braccio': { ...F.seatedCurl, sided: true, frames: [curlBack, [211, 190, 65, 70, 175, 175, 124, 26, 124, 26, 10]], cue: c('Keep the curl and lift one arm overhead.', 'Mantieni il busto inclinato e solleva un braccio sopra la testa.') },
   'curl da seduti con sollevamento di una gamba': { ...F.seatedCurl, sided: true, frames: [curlBack, [211, 190, 65, 70, 65, 70, 124, 26, 157, 89, 10]], cue: c('Keep the curl and lift one bent leg.', 'Mantieni il busto inclinato e solleva una gamba piegata.') },
   'curl da supini': { ...F.curl, frames: [feetDown, [-109, -123, 92, 92, 92, 92, ...feetDown.slice(6), 6]] },
-  'curl da supini mani sulle cosce': { ...F.curl, frames: [legsUp, [-109, -123, 127, 130, 127, 130, ...legsUp.slice(6), 6]] },
+  'curl da supini mani sulle cosce': { ...F.curl, frames: [[-90, -90, 125, 70, 125, 70, ...legsUp.slice(6)], [-109, -123, 120, 120, 120, 120, ...legsUp.slice(6), 6]] },
   'estensioni da supini': { ...F.curl, frames: [supineReach, curledReach] },
   'estensioni alternate da supini': { ...F.curl, frames: [supineReach, [-106, -118, 154, 155, 178, 178, 180, 180, 180, 180, 6, 0, 0, 0, 0, 0, 0, 14], supineReach, [-106, -118, 178, 178, 154, 155, 180, 180, 180, 180, 6, 0, 0, 0, 0, 0, 0, -14]] },
   'tocco del piede in tavolo da supini': { ...F.supineMove, sided: true, frames: [legsUp, [-90, -90, 88, 88, 88, 88, 180, 90, 139, 38]] },

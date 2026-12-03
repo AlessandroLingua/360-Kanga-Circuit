@@ -180,7 +180,7 @@ def sportswear(body, rig):
             bpy.ops.object.modifier_apply(modifier="rim")
         return ob
 
-    garment("kanga_shorts_suit", shorts, 0.009, 0.03, (0.03, 0.032, 0.04), 6)
+    garment("kanga_shorts_suit", shorts, 0.008, 0.016, (0.03, 0.032, 0.04), 6)
     garment("kanga_tee_suit", tee, 0.012, 0.008, (0.025, 0.05, 0.13), 12)
 
     # drop the skin well inside the cloth (two rings in from every hem)

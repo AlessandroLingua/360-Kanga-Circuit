@@ -10,7 +10,9 @@ for (const m of HIIT) pos[m.position] = (pos[m.position] ?? 0) + 1;
 console.log('positions', pos);
 console.log('tags jump/knee/wrist', ['jump', 'knee', 'wrist'].map((t) => HIIT.filter((m) => m.tags?.includes(t as 'jump')).length));
 for (const n of ['Bear Crawl', 'Glute Bridge March', 'Side Plank Hold', 'Neck Stretch', 'Tricep Dip', 'Star Jack Thrusts', 'Walkout to Pushups', 'Fire Hydrants', 'Robot Arms', 'Calf Raises', 'Sit Ups', 'Hundreds', 'Seated Twist']) {
-  const m = HIIT.find((x) => x.name.en === n);
+  // names compare the way the catalog dedupes them ("Tricep Dip" is the core "Tricep Dips")
+  const key = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '').replace(/s$/, '');
+  const m = HIIT.find((x) => key(x.name.en) === key(n));
   console.log(n.padEnd(22), m ? `${m.position} L${m.level} i${m.intensity} ${m.focus.join('/')} frames:${m.frames.length} ${m.tags?.join(',') ?? ''}` : 'MISSING');
 }
 const bad = HIIT.filter((m) => !m.frames.length || m.frames.some((f) => f.length < 10));

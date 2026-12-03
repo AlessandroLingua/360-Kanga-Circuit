@@ -372,7 +372,8 @@ function load(model: RigName) {
               m.transparent = false;
               m.alphaTest = 0;
             }
-            m.side = THREE.FrontSide;
+            // the man's tee and shorts are single sheets: their inside shows at the hems and sleeves
+            m.side = /kanga_.*suit/i.test(m.name) ? THREE.DoubleSide : THREE.FrontSide;
           }
         }
       });
@@ -448,12 +449,16 @@ export function humanize(f: Figure, sideways = false): Figure {
   const limitThigh = (th: number) => base + within(th, base, -65, maxFlex);
   fth = limitThigh(fth);
   nth = limitThigh(nth);
-  // shoulders: from 70° behind the body to just past overhead
-  const limitArm = (ua: number) => base + within(ua, base, -70, 190);
+  // shoulders: from 70° behind the body to just past overhead. Upside down (plow, shoulder stand)
+  // the arms lie on the mat behind the back, pressed there by the body's weight: about 100°.
+  const inverted = Math.abs(within(torso, 0, -180, 180)) < 50;
+  const limitArm = (ua: number) => base + within(ua, base, inverted ? -105 : -70, 190);
   fua = limitArm(fua);
   nua = limitArm(nua);
-  // neck: 55° either way from the torso line
-  head = torso + within(head, torso, -55, 55);
+  // neck: 55° either way from the torso line; upside down on the shoulders (shoulder stand, plow)
+  // the chin folds onto the chest, about 90°, so the weight rests on the shoulders, not the head
+  const neck = inverted ? 92 : 55;
+  head = torso + within(head, torso, -neck, neck);
   if (!sideways) {
     // knee: the shin swings back from the thigh, 0–162° (a leg folded under on the mat, calf pressed to
     // the thigh, closes further than an active bend); elbow: forearm swings forward, 0–150°
@@ -1734,6 +1739,19 @@ export function inspectLimbs(f: Figure, model: RigName = 'female', yaw = 0, heel
   // the trunk: pitch of each piece (degrees above horizontal), head height above the mat
   const seg = (a: string, b: string) => pitch(wp(B[b]).sub(wp(B[a])));
   out.trunk = { pelvis: seg('Hips', 'Spine'), lumbar: seg('Spine', 'Spine1'), chest: seg('Spine1', 'Spine2'), upper: seg('Spine2', 'Neck'), headH: +(wp(B.Head).y - solvedFloor).toFixed(2), hipsH: +(wp(B.Hips).y - solvedFloor).toFixed(2), arm: seg('LeftArm', 'LeftHand'), solved: lastSolve.fig.slice(0, 11).map((x) => Math.round(x)), passes: lastSolve.passes, seat: lastSolve.seat, lying: lastSolve.lying };
+  return out;
+}
+
+/** For checks: poses a figure and returns the world position of the named bones (metres, floor at 0). */
+export function inspectBones(f: Figure, model: RigName = 'female', yaw = 0, names: string[] = []): Record<string, number[]> | null {
+  const rig = rigs.get(model);
+  if (!rig) return null;
+  solve(rig, f, 0, yaw);
+  const out: Record<string, number[]> = {};
+  for (const n of names) {
+    const p = wp(rig.bones[n]);
+    out[n] = [p.x, p.y - solvedFloor, p.z].map((v) => +v.toFixed(2));
+  }
   return out;
 }
 

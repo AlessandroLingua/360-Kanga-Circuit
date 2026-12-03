@@ -49,8 +49,10 @@ export function lerpFigure(a: Figure, b: Figure, t: number, frontal = false): Fi
   const n = Math.max(a.length, b.length);
   const out: number[] = [];
   for (let i = 0; i < n; i++) {
-    const x = a[i] ?? 0;
-    const y = b[i] ?? 0;
+    // a pose that doesn't set the finger curl (24) rests the hand softly curled, not flat open
+    const dflt = i === 24 ? 0.3 : 0;
+    const x = a[i] ?? dflt;
+    const y = b[i] ?? dflt;
     if (i === 10) {
       out.push(x + (y - x) * t);
       continue;
