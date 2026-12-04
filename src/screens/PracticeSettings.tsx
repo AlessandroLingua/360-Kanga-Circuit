@@ -6,16 +6,16 @@ import { Preview } from '../components/Preview';
 import { autoPhaseSec, levelFromRegions, regionsFromLevel, type RegionLevels } from '../engine/fitness';
 import { HIIT, PILATES } from '../engine/library/fitness';
 import { autoLongSilence, type BreathPattern } from '../engine/mind';
-import { categoryOf, surpriseOfDay, usesBoosts, usesMix, usesTheme } from '../engine/practice';
+import { disciplineOf, isYogaPractice, surpriseOfDay, usesBoosts, usesMix, usesTheme, yogaModeOf } from '../engine/practice';
 import { newSeed } from '../engine/rng';
-import type { InstructionLevel, Level, MusicGenre, Pace, PhaseLength, Session } from '../engine/types';
+import type { InstructionLevel, Level, MusicGenre, Pace, PhaseLength, Session, YogaMode } from '../engine/types';
 import { fill, useLang, useT } from '../i18n';
 import { pickRow } from '../i18n/labels';
 import { BOOST_LABEL, MIX_LABEL, PRACTICE_LABEL, THEME_LABEL } from '../i18n/practice';
 import type { StrKey } from '../i18n/strings';
 import { setState, useStore, type AppState } from '../store/store';
-import { ExercisesSheet } from './PracticeSheets';
-import { buildPractice, currentType } from './practiceSession';
+import { ExercisesSheet, yogaPoolOf } from './PracticeSheets';
+import { buildPractice, currentType, MODE_REST, restMinutesOf, yogaCaps } from './practiceSession';
 
 const GENRES: MusicGenre[] = ['ambient', 'pianoStrings', 'acoustic', 'lofi', 'altBeats', 'electronic', 'hipHop', 'rock', 'brainWaves', 'nature', 'local', 'silent'];
 const ROMAN = ['0', 'I', 'II', 'III'];
@@ -71,7 +71,7 @@ export function PracticeSettings({ onClose, onStart, openSub }: { onClose: () =>
   const lang = useLang();
   const state = useStore((s) => s);
   const type = currentType(state);
-  const cat = categoryOf(type);
+  const cat = disciplineOf(type);
   const [sub, setSub] = useState<null | 'exercises' | 'preview'>(null);
   const [patch, setPatch] = useState<Patch>({});
   const view = <K extends Slice>(k: K) => ({ ...state[k], ...patch[k] }) as AppState[K];
@@ -88,8 +88,8 @@ export function PracticeSettings({ onClose, onStart, openSub }: { onClose: () =>
     onClose();
   };
 
-  const boosts = (cat === 'yoga' ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [];
-  const yoga = cat === 'yoga';
+  const yoga = isYogaPractice(type);
+  const boosts = (yoga ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [];
   return (
     <>
       <Sheet title={t('practiceSettings')} onClose={onClose} className="ps-sheet" footer={<button className="cta" onClick={save}>{t('save')}</button>}>
@@ -104,7 +104,7 @@ export function PracticeSettings({ onClose, onStart, openSub }: { onClose: () =>
 
         {cat === 'hiit' && <HiitBody type={type} audio={audio} setAudio={(p) => set('audio', p)} cfg={view('hiit')} set={(p) => set('hiit', p)} />}
         {(cat === 'pilates' || (yoga && type !== 'nidra')) && (
-          <MatBody kind={yoga ? 'yoga' : 'pilates'} audio={audio} setAudio={(p) => set('audio', p)} cfg={yoga ? view('yoga') : view('pilates')} set={(p) => (yoga ? set('yoga', p) : set('pilates', p as Partial<AppState['pilates']>))} />
+          <MatBody kind={yoga ? 'yoga' : 'pilates'} mode={yoga ? yogaModeOf(type) : undefined} caps={yoga ? yogaCaps(type) : undefined} audio={audio} setAudio={(p) => set('audio', p)} cfg={yoga ? view('yoga') : view('pilates')} set={(p) => (yoga ? set('yoga', p) : set('pilates', p as Partial<AppState['pilates']>))} />
         )}
         {type === 'nidra' && (
           <>
@@ -186,8 +186,9 @@ function HiitBody({ type, cfg, set, audio, setAudio }: AudioProps & { type: stri
 type MatCfg = {
   level: Level; pace: Pace; instruction: InstructionLevel; warmup: PhaseLength; cooldown: PhaseLength;
   warmupStep?: number; cooldownStep?: number; holdStep?: number; savasanaMin?: number; sanskrit?: boolean;
+  restMin?: Partial<Record<YogaMode, number>>;
 };
-function MatBody({ kind, cfg, set, audio, setAudio }: AudioProps & { kind: 'yoga' | 'pilates'; cfg: MatCfg; set: (p: Partial<MatCfg>) => void }) {
+function MatBody({ kind, mode, caps, cfg, set, audio, setAudio }: AudioProps & { kind: 'yoga' | 'pilates'; mode?: YogaMode; caps?: { level: Level; pace: Pace }; cfg: MatCfg; set: (p: Partial<MatCfg>) => void }) {
   const t = useT();
   const lvl = useMore({ text: t('levelMore') });
   const ins = useMore({ text: t('instrMore2') });
@@ -195,11 +196,24 @@ function MatBody({ kind, cfg, set, audio, setAudio }: AudioProps & { kind: 'yoga
   const HOLD: StrKey[] = ['holdShortest', 'holdShort', 'stepDefault', 'holdLong', 'holdLongest'];
   const step = (k: StrKey[], v: number) => t(k[v]);
   const mins = (v: number) => (v === 0 ? t('stepNone') : `${v} ${t('minutesShort')}`);
+  // the final rest is savasana, except in the modes that rest standing, on the chair or sitting
+  // supported: those keep their own minutes (restMin), so changing them leaves Savasana alone
+  const own = mode && MODE_REST[mode];
+  const rest = mode === 'standing' ? { title: t('finalRest'), sub: t('finalRestStandingNote') }
+    : mode === 'chair' ? { title: t('finalRest'), sub: t('finalRestChairNote') }
+    : mode === 'prenatal' ? { title: t('finalRest'), sub: t('finalRestPrenatalNote') }
+    : { title: t('savasana'), sub: t('savasanaNote') };
+  const restMax = own ? own.max : 15;
+  const restValue = own ? restMinutesOf(cfg as AppState['yoga'], mode) : Math.min(cfg.savasanaMin ?? 0, restMax);
+  const setRest = (v: number) => (own ? set({ restMin: { ...cfg.restMin, [mode!]: v } }) : set({ savasanaMin: v }));
+  // practices that cap level or pace (postnatal, chair, somatic…) only offer what they use
+  const maxLevel = caps?.level ?? 5;
+  const maxPace = caps?.pace ?? 5;
   return (
     <>
       <Panel icon="flag" title={t('level')} sub={t('levelSub')} action={lvl.pill}>
         {lvl.body}
-        <Choices value={cfg.level} options={([1, 2, 3, 4, 5] as const).map((v) => ({ v, label: t(`level${v}`) }))} onChange={(v) => set({ level: v })} />
+        <Choices value={Math.min(cfg.level, maxLevel) as Level} options={([1, 2, 3, 4, 5] as const).filter((v) => v <= maxLevel).map((v) => ({ v, label: t(`level${v}`) }))} onChange={(v) => set({ level: v })} />
       </Panel>
       <VoicePanel audio={audio} setAudio={setAudio} />
       <ModelPanel />
@@ -220,10 +234,10 @@ function MatBody({ kind, cfg, set, audio, setAudio }: AudioProps & { kind: 'yoga
         <RangeSlider label={t('holdYoga')} value={cfg.holdStep ?? 2} min={0} max={4} step={1} onChange={(v) => set({ holdStep: v })} format={(v) => step(HOLD, v)} minLabel={t('holdShortest')} maxLabel={t('holdLongest')} />
       </Panel>
       <Panel icon="gauge" title={t('speed')} sub={t('speedQ')}>
-        <RangeSlider label={t('speed')} value={cfg.pace} min={1} max={5} step={1} onChange={(v) => set({ pace: v as Pace })} format={(v) => (v === 3 ? t('stepDefault') : t(`pace${v as Pace}`))} minLabel={t('speedSlowest')} maxLabel={t('speedFastest')} />
+        <RangeSlider label={t('speed')} value={Math.min(cfg.pace, maxPace)} min={1} max={maxPace} step={1} onChange={(v) => set({ pace: v as Pace })} format={(v) => (v === 3 ? t('stepDefault') : t(`pace${v as Pace}`))} minLabel={t('speedSlowest')} maxLabel={t('speedFastest')} />
       </Panel>
-      <Panel icon="moon" title={t('savasana')} sub={t('savasanaNote')}>
-        <RangeSlider label={t('savasana')} value={cfg.savasanaMin ?? 0} min={0} max={15} step={1} onChange={(v) => set({ savasanaMin: v })} format={mins} minLabel={t('stepNone')} maxLabel={mins(15)} />
+      <Panel icon="moon" title={rest.title} sub={rest.sub}>
+        <RangeSlider label={rest.title} value={restValue} min={0} max={restMax} step={1} onChange={setRest} format={mins} minLabel={t('stepNone')} maxLabel={mins(restMax)} />
       </Panel>
     </>
   );
@@ -251,7 +265,7 @@ function MeditationBody({ type, cfg, set, audio, setAudio }: AudioProps & { type
           <RangeSlider label={t('bell')} value={cfg.bellMinutes} min={0} max={15} step={1} onChange={(v) => set({ bellMinutes: v })} format={(v) => (v ? `${v} ${t('minutesShort')}` : t('noneF'))} minLabel={t('noneF')} maxLabel={`15 ${t('minutesShort')}`} />
         </Panel>
       )}
-      {usesTheme(type as never) && (
+      {(usesTheme(type as never) || type === 'medWalking') && (
         <>
           <Panel icon="list" title={t('guidanceProp')}>
             <RangeSlider label={t('guidanceProp')} value={cfg.guidance ?? 2} min={0} max={4} step={1} onChange={(v) => set({ guidance: v })} format={(v) => t(GUIDE[v])} minLabel={t('guidanceLess')} maxLabel={t('guidanceMost')} />
@@ -356,8 +370,9 @@ function PreviewSheet({ onClose, onStart }: { onClose: () => void; onStart: (s: 
   const state = useStore((s) => s);
   const [seed, setSeed] = useState(newSeed);
   const session = useMemo(() => buildPractice(state, seed), [state, seed]);
-  const d = categoryOf(currentType(state)) === 'pilates' ? 'pilates' : 'hiit';
-  const pool = (d === 'hiit' ? HIIT : PILATES).filter((m) => m.level <= state[d].level && !state.dislikes.includes(m.id)).length;
+  const type = currentType(state);
+  const d = disciplineOf(type) === 'pilates' ? 'pilates' : 'hiit';
+  const pool = isYogaPractice(type) ? yogaPoolOf(state, type).length : (d === 'hiit' ? HIIT : PILATES).filter((m) => m.level <= state[d].level && !state.dislikes.includes(m.id)).length;
   return (
     <Sheet title={t('sequencePreview')} onClose={onClose}>
       <Preview session={session} poolSize={pool} onStart={() => onStart(session)} onRegenerate={() => setSeed(newSeed())} />

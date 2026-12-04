@@ -33,7 +33,7 @@ export function preloadFigure(model: FigureModel) {
   mod?.preloadFigure3D(model);
 }
 
-export function drawAnyFigure(ctx: CanvasRenderingContext2D, f: Figure, w: number, h: number, theme: DrawTheme, breath = 0, view?: { yaw?: number; orbit?: number; elev?: number; wall?: boolean; t?: number; effort?: number; heelDown?: boolean; barefoot?: boolean; grounded?: boolean; settle?: boolean; zoom?: number; shot?: number }) {
+export function drawAnyFigure(ctx: CanvasRenderingContext2D, f: Figure, w: number, h: number, theme: DrawTheme, breath = 0, view?: { yaw?: number; orbit?: number; elev?: number; wall?: boolean; chair?: boolean; t?: number; effort?: number; heelDown?: boolean; barefoot?: boolean; grounded?: boolean; settle?: boolean; zoom?: number; shot?: number }) {
   ensure();
   const model = theme.model ?? 'female';
   if (mod?.figure3DReady(model)) {
@@ -41,5 +41,5 @@ export function drawAnyFigure(ctx: CanvasRenderingContext2D, f: Figure, w: numbe
     ctx.clearRect(0, 0, w, h);
     if (mod.drawFigure3D(ctx, f, w, h, model, breath, theme.floorAt, view)) return;
   } else mod?.preloadFigure3D(model);
-  drawFigure(ctx, f, w, h, theme, breath);
+  drawFigure(ctx, f, w, h, view?.chair ? { ...theme, chair: true } : theme, breath);
 }

@@ -160,6 +160,16 @@ function fadeTexture() {
 let key: THREE.DirectionalLight;
 const stage = new THREE.Group();
 const wall = new THREE.Mesh();
+/**
+ * A plain chair for chair yoga (seat 44 x 42 cm, about 46 cm high, four legs, a low backrest), built
+ * facing +Z (its back towards -Z, like a body at yaw 0). Only drawn, never a support: the body sits
+ * on it the way a wall sit hangs on its feet (see `feetRule.chair`).
+ */
+const chair = new THREE.Group();
+const chairSeat = new THREE.Mesh();
+const chairLegs: THREE.Mesh[] = [];
+const chairBack = new THREE.Group();
+const CHAIR = { w: 0.44, d: 0.42, seat: 0.03, leg: 0.028, back: 0.42 };
 
 /** Yoga mat 183 × 61 cm, 5 mm thick with rounded corners, muted blue like a studio mat. */
 function makeMat() {
@@ -287,6 +297,35 @@ function setupScene() {
   wall.receiveShadow = true;
   wall.visible = false;
   scene.add(wall);
+  // the chair of chair yoga: warm wood seat and backrest on slim dark metal legs
+  const wood = new THREE.MeshStandardMaterial({ color: 0x9a7350, roughness: 0.62, metalness: 0 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x2f3236, roughness: 0.4, metalness: 0.6 });
+  chairSeat.geometry = new THREE.BoxGeometry(CHAIR.w, CHAIR.seat, CHAIR.d);
+  chairSeat.material = wood;
+  chair.add(chairSeat);
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    // unit height: scaled to the seat height every frame
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(CHAIR.leg, 1, CHAIR.leg), metal);
+    leg.position.set(x * (CHAIR.w / 2 - 0.03), 0.5, z * (CHAIR.d / 2 - 0.03));
+    chairLegs.push(leg);
+    chair.add(leg);
+  }
+  // backrest: two posts carrying a curved-looking panel at shoulder-blade height
+  for (const x of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(CHAIR.leg, CHAIR.back, CHAIR.leg), metal);
+    post.position.set(x * (CHAIR.w / 2 - 0.03), CHAIR.back / 2, 0);
+    chairBack.add(post);
+  }
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(CHAIR.w - 0.02, 0.17, 0.025), wood);
+  panel.position.set(0, CHAIR.back - 0.1, 0);
+  chairBack.add(panel);
+  chairBack.position.z = -(CHAIR.d / 2 - 0.03);
+  chair.add(chairBack);
+  chair.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+  });
+  chair.visible = false;
+  scene.add(chair);
   loadPhotoTextures(floor.material as THREE.MeshStandardMaterial, mat.material as THREE.MeshStandardMaterial);
 }
 
@@ -546,7 +585,14 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   // ankle on the opposite knee (figure four): thigh turned out, shin across (negative)
   const crossThigh = raw[19] ?? 0;
   const crossShin = raw[20] ?? 0;
-  if (!sideways && (thighOut || shinOut || crossThigh || crossShin)) {
+  // figure[28]: one knee turned out to its own side (+ the far leg, − the near one), the foot under
+  // it; unlike a crossed leg it changes sides with the pose (seated warrior arms)
+  const openLeg = raw[28] ?? 0;
+  // figure[29]: the shin of that turned-out leg swung back in toward the other leg (negative), the
+  // foot lifted against the other calf (seated tree); it follows the leg of figure[28], so it too
+  // changes sides with the pose
+  const openShin = openLeg ? (raw[29] ?? 0) : 0;
+  if (!sideways && (thighOut || shinOut || crossThigh || crossShin || openLeg)) {
     const spread = (seg: Seg, side: 1 | -1, deg: number) => {
       if (!deg) return;
       const v = target[seg];
@@ -561,6 +607,9 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
     spread(far.shin as Seg, 1, shinOut);
     spread(far.thigh as Seg, 1, crossThigh);
     spread(far.shin as Seg, 1, crossShin);
+    spread(far.thigh as Seg, 1, Math.max(0, openLeg));
+    spread(near.thigh as Seg, -1, Math.max(0, -openLeg));
+    spread((openLeg > 0 ? far.shin : near.shin) as Seg, openLeg > 0 ? 1 : -1, openShin);
   }
   // figure[15]: both legs turned over to one side about the body's long axis (knees dropping
   // to the floor in a supine twist); figure[16]: both arms opened out to their own side (a T)
@@ -716,9 +765,11 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
     Math.abs(within(ua, 0, -180, 180)) < 40 && Math.abs(within(fa, 0, -180, 180)) < 40 && floor2D - hand.y < 32;
   const nearSide = sideways ? 'Left' : 'Right';
   const farSide = sideways ? 'Right' : 'Left';
+  // (on a chair the hands rest on the body or the seat: only a palm really down on the floor counts)
+  const reach = (ua: number, fa: number, hand: { y: number }) => !feetRule.chair && reaching(ua, fa, hand);
   const supports = {
-    [nearSide]: { hand: onFloor(s2.nHand) || reaching(nua, nfa, s2.nHand), knee: onFloor(s2.nKnee) && Math.abs(within(nth, nsh, -180, 180)) > 50, foot: onFloor(s2.nFoot) || flatLeg(nth, nsh, s2.nFoot) || standingLeg(nth, nsh, s2.nFoot) },
-    [farSide]: { hand: onFloor(s2.fHand) || reaching(fua, ffa, s2.fHand), knee: onFloor(s2.fKnee) && Math.abs(within(fth, fsh, -180, 180)) > 50, foot: onFloor(s2.fFoot) || flatLeg(fth, fsh, s2.fFoot) || standingLeg(fth, fsh, s2.fFoot) },
+    [nearSide]: { hand: onFloor(s2.nHand) || reach(nua, nfa, s2.nHand), knee: onFloor(s2.nKnee) && Math.abs(within(nth, nsh, -180, 180)) > 50, foot: onFloor(s2.nFoot) || flatLeg(nth, nsh, s2.nFoot) || standingLeg(nth, nsh, s2.nFoot) },
+    [farSide]: { hand: onFloor(s2.fHand) || reach(fua, ffa, s2.fHand), knee: onFloor(s2.fKnee) && Math.abs(within(fth, fsh, -180, 180)) > 50, foot: onFloor(s2.fFoot) || flatLeg(fth, fsh, s2.fFoot) || standingLeg(fth, fsh, s2.fFoot) },
   } as Supports;
   // a leg lifted out to the side (fire hydrant) bears no weight, whatever the side drawing says
   if (crossThigh > 30 && Math.abs(within(fth, 0, -180, 180)) < 45) supports[farSide] = { ...supports[farSide], knee: false, foot: false };
@@ -740,7 +791,8 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   const straightArms = Math.abs(within(nua, nfa, -180, 180)) < 20 && Math.abs(within(nua, 0, -180, 180)) < 40;
   const pressUp = straightArms && (onFloor(s2.nHand) || onFloor(s2.fHand)) && Math.abs(Math.abs(within(torso, 0, -180, 180)) - 90) > 30 && Math.abs(within(torso, 0, -180, 180)) < 160;
   // a plank on the forearms or hands: legs continue the trunk in one line and the arms hold it up
-  const plankLine = Math.abs(within(nth, torso - 180, -180, 180)) < 10 && (onFloor(s2.nHand) || onFloor(s2.fHand));
+  // (either leg: one may be lifted, as in a plank leg lift or a three-point plank)
+  const plankLine = (Math.abs(within(nth, torso - 180, -180, 180)) < 10 || Math.abs(within(fth, torso - 180, -180, 180)) < 10) && (onFloor(s2.nHand) || onFloor(s2.fHand));
   // (also: the pelvis near the floor with both thighs forward along it, however far the trunk folds
   // over them — head to knee, seated folds — even when a tucked foot hangs a little lower in the drawing)
   // a deep squat facing the camera (garland): knees turned forward, shins standing down to the
@@ -754,13 +806,13 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   const trunkFlat = Math.abs(Math.abs(within(torso, 0, -180, 180)) - 90) < 30;
   // (also face down or up resting on the hands or elbows with the pelvis and legs along the floor:
   // the trunk lies on the mat, the hands just steady it)
-  const lying = trunkFlat && (onFloor(s2.shoulder) || (trunkLow && thighsOut && !pressUp && !(plankLine && Math.abs(within(nua, 0, -180, 180)) < 30) && Math.abs(within(torso, 0, -180, 180)) < 100 && Math.abs(within(torso, 0, -180, 180)) > 80));
+  const lying = trunkFlat && (onFloor(s2.shoulder) || (trunkLow && thighsOut && !pressUp && !(plankLine && (Math.abs(within(nua, 0, -180, 180)) < 30 || Math.abs(within(fua, 0, -180, 180)) < 30)) && Math.abs(within(torso, 0, -180, 180)) < 100 && Math.abs(within(torso, 0, -180, 180)) > 80));
   const headDown = onFloor(s2.headC);
   // later solver passes keep the supports read from the original drawing
   // hands only reaching for the floor: they never make the trunk fold to get there
   // (kneeling upright, as in camel; a plank-like or reclined trunk still lowers itself to the hands)
   const upright = Math.abs(within(torso, 180, -180, 180)) < 60 && (onFloor(s2.nKnee) || onFloor(s2.fKnee));
-  const reachOnly = upright && ((!onFloor(s2.nHand) && reaching(nua, nfa, s2.nHand)) || (!onFloor(s2.fHand) && reaching(fua, ffa, s2.fHand)));
+  const reachOnly = upright && ((!onFloor(s2.nHand) && reach(nua, nfa, s2.nHand)) || (!onFloor(s2.fHand) && reach(fua, ffa, s2.fHand)));
   if (Math.abs(roll) > 0.5) {
     const none = () => ({ hand: false, knee: false, foot: false });
     return { aim, reachOnly: false, supports: fixed?.supports ?? ({ Left: none(), Right: none() } as Supports), seat: true, lying: true, headDown: false };
@@ -850,7 +902,10 @@ let KNEEL_DIP = 0.9;
 export const setKneelDip = (v: number) => (KNEEL_DIP = v);
 
 /** Per-solve facts about the exercise that the drawing cannot show (set by solve). */
-const feetRule = { heelDown: false, pointed: false, held: false, openSeat: false, grounded: false };
+/** `rise` is figure[26]: standing feet up on the balls of the feet, 0 (heels down) … 1 (high): calf raises. */
+/** `chair`: sitting on a chair (chair yoga): the feet hold the pelvis at seat height and the hands never become supports. */
+/** `ankle` is figure[27]: a lifted foot pointed (−) or flexed (+), degrees from square to the shin. */
+const feetRule = { heelDown: false, pointed: false, held: false, openSeat: false, grounded: false, rise: 0, chair: false, ankle: 0 };
 
 function placeFeet(rig: Rig, sup: Supports, aim: Aim, yaw: number) {
   const B = rig.bones;
@@ -869,6 +924,12 @@ function placeFeet(rig: Rig, sup: Supports, aim: Aim, yaw: number) {
       // face down with the legs lifted (superman, swimming): toes pointed back, in line with the shin
       const shin = wp(B[side + 'Foot']).sub(wp(B[side + 'Leg'])).normalize();
       if (prone && Math.abs(shin.y) < 0.7) aim(seg, shin.add(new THREE.Vector3(0, -0.25, 0)).normalize());
+      else if (feetRule.ankle) {
+        // a lifted foot pointed or flexed (figure[27]): the toes turn from square to the shin
+        // (90°) towards the shin's line (pointed) or back towards the knee (flexed)
+        const axis = down.clone().cross(forward).normalize();
+        aim(seg, shin.applyAxisAngle(axis, ((90 + feetRule.ankle) * Math.PI) / 180));
+      }
       continue;
     }
     if (sup[side].knee) {
@@ -888,6 +949,14 @@ function placeFeet(rig: Rig, sup: Supports, aim: Aim, yaw: number) {
     const kneeAbove = wp(B[side + 'Leg']).y - ankle.y;
     const hipsAbove = wp(B.Hips).y - ankle.y;
     const flatDir = forward.clone().add(new THREE.Vector3(0, -0.2, 0)).normalize();
+    if (feetRule.rise > 0 && Math.abs(shin.y) > 0.6) {
+      // up on the balls of the feet (calf raise): the foot tips down from the ankle, the toes bend
+      // back flat on the mat, and the body rises with it (the floor is measured from the soles)
+      const tip = feetRule.rise * 0.6;
+      aim(seg, forward.clone().multiplyScalar(Math.cos(tip)).add(new THREE.Vector3(0, -Math.sin(tip), 0)).normalize());
+      if (toe) pointBone(toe, forward.clone().add(new THREE.Vector3(0, -0.06, 0)).normalize());
+      continue;
+    }
     // a leg reaching back with the knee off the floor (plank, push-up, mountain climber, the back
     // leg of a lunge, a down dog) stands on the ball of the foot: heel up, the foot about square to
     // the shin, the toes bent back flat on the mat. The steeper the shin, the lower the heel: a
@@ -1455,6 +1524,8 @@ export interface View3D {
   elev?: number;
   /** Show a wall right behind the back (wall sit). */
   wall?: boolean;
+  /** Sitting on a chair (chair yoga): a chair is drawn under the pelvis, which the feet hold at seat height. */
+  chair?: boolean;
   /** Seconds on a continuous clock: drives breathing and the small motions of a living body. */
   t?: number;
   /** 0…1 effort of the exercise: breathing gets faster and deeper. */
@@ -1519,13 +1590,30 @@ function measure(rig: Rig) {
  * weight-bearing hands reach it, tipping the torso down if the arms are too short to.
  */
 let solvedFloor = 0;
+/**
+ * Seat height of each rig on the chair (buttocks above the floor), measured whenever both feet are
+ * flat under the knees. Chair poses then keep the pelvis at that height: a lifted foot (seated
+ * march, figure four) stays lifted instead of the body sinking to put it on the floor.
+ */
+const chairSeatH = new WeakMap<object, number>();
+// (heels lifted — seated calf raises — never set the seat height: the knees rise instead; nor does a
+// leg crossed or turned out, whose foot is off the floor however its angles read)
+const feetUnderKnees = (f: Figure) => !((f[26] ?? 0) > 0) && !f[19] && !f[20] && !f[29] && [6, 8].every((i) => Math.abs(within(f[i], 90, -180, 180)) < 15 && Math.abs(within(f[i + 1], 0, -180, 180)) < 15);
+function pinToChair(rig: Rig, f: Figure) {
+  const butt = regionMin(rig, ['hips']).hips;
+  if (feetUnderKnees(f)) chairSeatH.set(rig, butt - solvedFloor);
+  else {
+    const h = chairSeatH.get(rig);
+    if (h !== undefined) solvedFloor = butt - h;
+  }
+}
 type Solved = { q: THREE.Quaternion[]; root: THREE.Quaternion; floor: number; sup: Supports };
 const solvedCache = new Map<string, Solved>();
 /** For checks: forget solved poses, so the next solve of each pose runs again. */
 export const clearSolveCache = () => solvedCache.clear();
 /** Solving takes a few ms (skin measurements): reps loop through the same poses, so keep them. */
-function solve(rig: Rig, f: Figure, breath: number, yaw: number, heelDown = false, grounded = false): Supports {
-  const key = rig.root.uuid + '|' + yaw.toFixed(0) + '|' + breath.toFixed(1) + '|' + (heelDown ? 'H' : '') + (grounded ? 'G' : '') + f.map((x) => x.toFixed(0)).join(',');
+function solve(rig: Rig, f: Figure, breath: number, yaw: number, heelDown = false, grounded = false, onChair = false): Supports {
+  const key = rig.root.uuid + '|' + yaw.toFixed(0) + '|' + breath.toFixed(1) + '|' + (heelDown ? 'H' : '') + (grounded ? 'G' : '') + (onChair ? 'C' : '') + f.map((x) => x.toFixed(0)).join(',');
   const hit = solvedCache.get(key);
   const bones = Object.values(rig.bones);
   if (hit) {
@@ -1537,9 +1625,13 @@ function solve(rig: Rig, f: Figure, breath: number, yaw: number, heelDown = fals
     return hit.sup;
   }
   feetRule.heelDown = heelDown;
-  feetRule.grounded = grounded;
+  feetRule.grounded = grounded && !onChair;
+  feetRule.chair = onChair;
   // (knees bent and fallen open: a straddle with long legs keeps its toes up)
-  feetRule.openSeat = (f[13] ?? 0) >= 40 && Math.abs(within(f[0], 180, -180, 180)) < 40 && Math.abs(within(f[6], f[7], -180, 180)) > 60;
+  feetRule.rise = Math.max(0, Math.min(1, f[26] ?? 0));
+  feetRule.ankle = f[27] ?? 0;
+  // (not on a chair: there the feet stand flat under the knees whatever the thighs do)
+  feetRule.openSeat = !onChair && (f[13] ?? 0) >= 40 && Math.abs(within(f[0], 180, -180, 180)) < 40 && Math.abs(within(f[6], f[7], -180, 180)) > 60;
   // chest lifted in a backbend over legs reaching back along the floor: upward dog, not a plank
   feetRule.pointed = (f[10] ?? 0) < -5 && f[0] > 100 && f[6] < -55 && f[8] < -55;
   const sup = solveNow(rig, f, breath, yaw);
@@ -1639,7 +1731,8 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
     const hm = regionMin(rig, ['lHand', 'rHand']);
     // an arm hanging down with the hand just off the mat (dips, sitting, a deep squat) leans on it:
     // nobody holds a hand floating a few centimetres above the floor
-    if (pass < 6 && fixed && legFloor !== null) {
+    // (not on a chair: arms hanging beside it in a fold stay hanging)
+    if (pass < 6 && fixed && legFloor !== null && !feetRule.chair) {
       let added = false;
       for (const [side, h] of [['Left', hm.lHand], ['Right', hm.rHand]] as const) {
         const hanging = wp(rig.bones[side + 'Arm']).y - wp(rig.bones[side + 'Hand']).y > 0.2;
@@ -1660,6 +1753,12 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
       measure(rig);
     }
     if (!supports.Left.hand && !supports.Right.hand) return supports;
+    // sitting on a chair: the body never tips over its feet towards the hands (plank, dog, folds)
+    if (feetRule.chair) {
+      groundHands(rig, solvedFloor, aim, supports);
+      measure(rig);
+      return supports;
+    }
     const legless = legFloor === null;
     // hands and feet on the floor with both legs reaching back (down dog, bear): palms stay flat
     // and the feet walk back a little if the arms are short, lowering hips and shoulders
@@ -1716,10 +1815,10 @@ function solveNow(rig: Rig, f: Figure, breath: number, yaw: number): Supports {
  * of the toes against the floor (degrees, + = pointing up), ball and ankle heights, and how far the
  * hand is from the side of the thigh (negative = inside it).
  */
-export function inspectLimbs(f: Figure, model: RigName = 'female', yaw = 0, heelDown = false, breath = 0, grounded = false) {
+export function inspectLimbs(f: Figure, model: RigName = 'female', yaw = 0, heelDown = false, breath = 0, grounded = false, onChair = false) {
   const rig = rigs.get(model);
   if (!rig) return null;
-  const sup = solve(rig, f, breath, yaw, heelDown, grounded);
+  const sup = solve(rig, f, breath, yaw, heelDown, grounded, onChair);
   const B = rig.bones;
   const pitch = (v: THREE.Vector3) => Math.round((Math.asin(Math.max(-1, Math.min(1, v.clone().normalize().y))) * 180) / Math.PI);
   const out: Record<string, unknown> = { supports: sup };
@@ -1761,10 +1860,10 @@ const REGIONS: Record<string, RegExp> = REGION_BONES;
  * For checks: poses a figure and returns, for each body region, the height of its lowest
  * vertex above the floor (metres). A region that should rest on the mat must be ~0.
  */
-export function inspectContacts(f: Figure, model: RigName = 'female', yaw = 0): { heights: Record<string, number>; supports: string[] } | null {
+export function inspectContacts(f: Figure, model: RigName = 'female', yaw = 0, onChair = false): { heights: Record<string, number>; supports: string[] } | null {
   const rig = rigs.get(model);
   if (!rig) return null;
-  const sup = solve(rig, f, 0, yaw);
+  const sup = solve(rig, f, 0, yaw, false, false, onChair);
   const ground = solvedFloor;
   const out: Record<string, number> = {};
   const v = new THREE.Vector3();
@@ -1886,7 +1985,8 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
   for (const other of rigs.values()) if (other !== rig) scene.remove(other.root);
   // with a clock the breath is drawn by the living-body layer; the solve uses the same neutral chest as still pictures
   const live = view.t !== undefined;
-  const sup = solve(rig, f, live ? 0 : breath, view.yaw ?? 0, !!view.heelDown, !!view.grounded);
+  const sup = solve(rig, f, live ? 0 : breath, view.yaw ?? 0, !!view.heelDown, !!view.grounded && !view.chair, !!view.chair);
+  if (view.chair) pinToChair(rig, f);
   // a moving figure keeps a memory of the last frame: pose, floor and room move continuously
   const mo = live ? follow(ctx, rig, name, sup, !!(view.grounded || view.settle)) : null;
   const ground = mo ? mo.ground : solvedFloor;
@@ -1907,6 +2007,29 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
     const at = backMost(rig, back, lyingDown ? ['lKnee', 'rKnee', 'lFoot', 'rFoot', 'hips'] : undefined) + 0.04 + 0.002;
     wall.position.set(centre.x, ground + 1.3, centre.z).addScaledVector(back, at - centre.clone().dot(back));
     wall.rotation.y = (-(view.yaw ?? 0) * Math.PI) / 180;
+  }
+  chair.visible = !!view.chair;
+  if (view.chair) {
+    // the seat touches the underside of the buttocks (capped at a normal chair height, so a body
+    // rising out of it never lifts it), centred a little behind the hip joints so its front edge
+    // meets mid-thigh and the backrest stands behind the back, turned with the body
+    const hips = wp(rig.bones.Hips);
+    // (pinned seat: the same height in every chair pose, see pinToChair)
+    const seatH = chairSeatH.get(rig);
+    const top = Math.max(ground + 0.3, Math.min(seatH !== undefined ? ground + seatH : regionMin(rig, ['hips']).hips, ground + 0.52));
+    const ry = (-(view.yaw ?? 0) * Math.PI) / 180;
+    const back = new THREE.Vector3(0, 0, -1).applyAxisAngle(UP, ry);
+    chair.position.set(hips.x, ground, hips.z).addScaledVector(back, 0.05);
+    chair.rotation.y = ry;
+    // (the chair group stands on the floor: its parts are placed by height above it)
+    const h = top - ground;
+    const legH = h - CHAIR.seat;
+    chairSeat.position.y = h - CHAIR.seat / 2;
+    for (const leg of chairLegs) {
+      leg.scale.y = legH;
+      leg.position.y = legH / 2;
+    }
+    chairBack.position.y = h;
   }
 
   // camera on a sphere around the body: orbit 0 looks along +X (right side, forward = screen-right),
@@ -1989,10 +2112,10 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
  * folded past their range, knees bent backwards, the hip stretched far behind the trunk, a hand,
  * foot, elbow or knee inside the trunk. Each entry is a short code with the measured value.
  */
-export function inspectAnatomy(f: Figure, model: RigName = 'female', yaw = 0): string[] | null {
+export function inspectAnatomy(f: Figure, model: RigName = 'female', yaw = 0, onChair = false): string[] | null {
   const rig = rigs.get(model);
   if (!rig) return null;
-  solve(rig, f, 0, yaw);
+  solve(rig, f, 0, yaw, false, false, onChair);
   const B = rig.bones;
   const out: string[] = [];
   const deg = (r: number) => Math.round((r * 180) / Math.PI);

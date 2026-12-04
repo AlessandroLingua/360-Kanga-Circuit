@@ -20,8 +20,9 @@ import { CUES_1 } from './cues1';
 import { CUES_2 } from './cues2';
 import { CUES_3 } from './cues3';
 import { CUES_4 } from './cues4';
+import { CUES_5 } from './cues5';
 /** English voice cue → [es, fr, de, pt] */
-export const CUE_TR: Record<string, [string, string, string, string]> = { ...CUES_1, ...CUES_2, ...CUES_3, ...CUES_4 };
+export const CUE_TR: Record<string, [string, string, string, string]> = { ...CUES_1, ...CUES_2, ...CUES_3, ...CUES_4, ...CUES_5 };
 
 type Loc = { en: string; es?: string; fr?: string; de?: string; pt?: string };
 /** Fills missing es/fr/de/pt on each move's cue and short cue (in place). */

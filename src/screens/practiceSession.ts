@@ -1,8 +1,8 @@
 import { generateFitness } from '../engine/fitness';
 import { generateMeditation, generateNidra } from '../engine/mind';
-import { categoryOf, disciplineOf, isPracticeType, MED_GOAL_OF, MIX_PRESETS, pilatesMix, practiceOfEntry, surpriseOfDay, usesTheme, YOGA_STYLE_OF, yogaBoostFocus, type HiitStructure, type PracticeType, type YogaBoost } from '../engine/practice';
-import type { Session } from '../engine/types';
-import { generateYoga } from '../engine/yoga';
+import { categoryOf, disciplineOf, isPracticeType, MED_GOAL_OF, MIX_PRESETS, pilatesMix, practiceOfEntry, surpriseOfDay, usesTheme, yogaBoostFocus, yogaModeOf, yogaStyleOf, type HiitStructure, type PracticeType, type YogaBoost } from '../engine/practice';
+import type { Pace, Session, Level, YogaMode } from '../engine/types';
+import { generateYoga, type YogaConfig } from '../engine/yoga';
 import { setState, type AppState } from '../store/store';
 
 export const RANGE: Record<ReturnType<typeof disciplineOf>, [number, number]> = { hiit: [5, 60], pilates: [5, 60], yoga: [5, 90], meditation: [3, 60] };
@@ -33,7 +33,8 @@ export function setMinutes(type: PracticeType, v: number) {
 export function selectPractice(type: PracticeType) {
   setState((s) => {
     const c = categoryOf(type);
-    if (c === 'yoga') return { practice: { ...s.practice, type }, yoga: { ...s.yoga, style: YOGA_STYLE_OF[type as keyof typeof YOGA_STYLE_OF] } };
+    const style = yogaStyleOf(type);
+    if (disciplineOf(type) === 'yoga' && style) return { practice: { ...s.practice, type }, yoga: { ...s.yoga, style } };
     if (c === 'meditation') return { practice: { ...s.practice, type }, meditation: { ...s.meditation, goal: MED_GOAL_OF[type as keyof typeof MED_GOAL_OF] } };
     return { practice: { ...s.practice, type } };
   });
@@ -46,12 +47,12 @@ export function buildPractice(s: AppState, seed: number): Session {
   const type = currentType(s);
   const { mix, constraints } = s.practice;
   const { lang, likes, dislikes } = s;
-  const cat = categoryOf(type);
+  const cat = disciplineOf(type);
   let session: Session;
   if (cat === 'yoga') {
     session = type === 'nidra'
       ? generateNidra(s.nidra.minutes, s.nidra.sleep, lang, seed)
-      : generateYoga({ ...s.yoga, style: YOGA_STYLE_OF[type as keyof typeof YOGA_STYLE_OF], ...yogaFocus(s), ...(type === 'wakeUp' ? { warmup: 'extended' as const, warmupStep: Math.max(s.yoga.warmupStep ?? 2, 3), pace: Math.min(s.yoga.pace, 2) as 1 | 2 } : {}), lang, likes, dislikes }, seed);
+      : generateYoga({ ...s.yoga, style: yogaStyleOf(type) ?? 'vinyasa', ...yogaFocus(s), ...yogaOverrides(s, type), lang, likes, dislikes }, seed);
   } else if (cat === 'meditation') {
     const cfg = { ...s.meditation, lang, guidance: s.meditation.guidance ?? 2, theme: usesTheme(type) ? s.practice.medTheme ?? 'any' : ('none' as const) };
     if (type === 'medBreathRest' || type === 'medSleepBreath') {
@@ -70,6 +71,46 @@ export function buildPractice(s: AppState, seed: number): Session {
   }
   // the journal, "Recent" and "Most used" key on the catalog entry
   return { ...session, variant: type };
+}
+
+/** Highest level and pace a practice allows (the engine clamps to them; the settings hide the rest). */
+export function yogaCaps(type: PracticeType): { level: Level; pace: Pace } {
+  if (type === 'wakeUp') return { level: 5, pace: 2 };
+  switch (yogaModeOf(type)) {
+    case 'somatic':
+      return { level: 5, pace: 2 };
+    case 'chair':
+    case 'prenatal':
+      return { level: 5, pace: 3 };
+    case 'postnatal':
+      return { level: 3, pace: 3 };
+    default:
+      return { level: 5, pace: 5 };
+  }
+}
+
+/** Final rest of the modes that do not lie in savasana: default minutes and slider maximum. */
+export const MODE_REST: Partial<Record<YogaMode, { def: number; max: number }>> = {
+  standing: { def: 1, max: 2 },
+  chair: { def: 2, max: 4 },
+  prenatal: { def: 3, max: 10 },
+};
+/** Final-rest minutes of a yoga practice: its own setting for those modes, else the shared Savasana. */
+export function restMinutesOf(y: YogaConfig, mode: YogaMode | undefined) {
+  const r = mode && MODE_REST[mode];
+  return r ? Math.min(y.restMin?.[mode!] ?? r.def, r.max) : y.savasanaMin;
+}
+
+/**
+ * Per-practice adjustments of the yoga settings. `mode` is always set (undefined for plain styles)
+ * so a mode never leaks from one practice into another through s.yoga.
+ */
+function yogaOverrides(s: AppState, type: PracticeType): Partial<YogaConfig> {
+  const mode = yogaModeOf(type);
+  const caps = yogaCaps(type);
+  const capped = { mode, pace: Math.min(s.yoga.pace, caps.pace) as Pace, level: Math.min(s.yoga.level, caps.level) as Level, savasanaMin: restMinutesOf(s.yoga, mode) };
+  if (type === 'wakeUp') return { ...capped, warmup: 'extended', warmupStep: Math.max(s.yoga.warmupStep ?? 2, 3) };
+  return capped;
 }
 
 /** "Incrementa" areas become the yoga engine's primary / secondary focus. */

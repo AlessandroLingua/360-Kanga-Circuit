@@ -3,18 +3,18 @@ import {YOGA} from '/src/engine/library/yoga.ts';
 import {PILATES,HIIT} from '/src/engine/library/fitness.ts';
 import {preloadFigure3D,figure3DReady,inspectAnatomy} from '/src/engine/figure3d.ts';
 import {yawFor} from '/src/engine/facing.ts';
-import {turnFor} from '/src/engine/animate.ts';
+import {turnFor,needsChair} from '/src/engine/animate.ts';
 import {lerpFigure,swapSides,mirrorFrontal} from '/src/engine/figure.ts';
 const models=['female','male'];const status=document.querySelector('pre');
 for(const model of models)preloadFigure3D(model);
 while(!models.every(figure3DReady))await new Promise(r=>setTimeout(r,100));
 const cache=new Map(),bad=[],counts={};let reviewed=0;
 for(const m of [...YOGA,...PILATES,...HIIT]){
- const yaw=turnFor(m,m.frames[0]), front=yawFor(m)>45, flags=new Set();
+ const yaw=turnFor(m,m.frames[0]), front=yawFor(m)>45, chair=needsChair(m), flags=new Set();
  for(const side of (m.bilateral?[0,1]:[0])){
  const frames=side?m.frames.map(front?mirrorFrontal:swapSides):m.frames;
  for(let j=0;j<frames.length;j++)for(const f of (frames.length===1?[frames[j]]:[frames[j],lerpFigure(frames[j],frames[(j+1)%frames.length],.5,front)]))for(const model of models){
- const key=JSON.stringify([model,yaw,f]);if(!cache.has(key))cache.set(key,inspectAnatomy(f,model,yaw));for(const flag of cache.get(key))flags.add(flag.replace(/[\d.>]+$/,''));
+ const key=JSON.stringify([model,yaw,chair,f]);if(!cache.has(key))cache.set(key,inspectAnatomy(f,model,yaw,chair));for(const flag of cache.get(key))flags.add(flag.replace(/[\d.>]+$/,''));
  }}
  if(flags.size){bad.push(m.id+' '+[...flags].join(' ')); for(const flag of flags)counts[flag]=(counts[flag]||0)+1}
  if(++reviewed%10===0){status.textContent='Reviewed '+reviewed;await new Promise(r=>setTimeout(r,0))}

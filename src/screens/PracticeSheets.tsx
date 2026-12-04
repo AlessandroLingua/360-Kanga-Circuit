@@ -2,14 +2,28 @@ import { useState } from 'react';
 import { Icon, MoveThumb, Sheet } from '../components/kit';
 import { moveName } from '../engine/cues';
 import { HIIT, PILATES } from '../engine/library/fitness';
-import { YOGA } from '../engine/library/yoga';
-import { categoryOf, MAX_BOOSTS, PILATES_BOOSTS, YOGA_BOOSTS, YOGA_STYLE_OF } from '../engine/practice';
+import { disciplineOf, isYogaPractice, MAX_BOOSTS, PILATES_BOOSTS, YOGA_BOOSTS, yogaModeOf, yogaStyleOf, type PracticeType } from '../engine/practice';
+import type { Level } from '../engine/types';
+import { yogaPool } from '../engine/yoga';
 import { MED_THEMES, type MedThemeChoice } from '../engine/themes';
 import { fill, useLang, useT } from '../i18n';
 import { pickRow } from '../i18n/labels';
 import { BOOST_LABEL, THEME_LABEL } from '../i18n/practice';
-import { clearPref, dislikeMove, likeMove, setState, useStore } from '../store/store';
+import { clearPref, dislikeMove, likeMove, setState, useStore, type AppState } from '../store/store';
 import { currentType } from './practiceSession';
+
+/**
+ * Poses a yoga practice (Yoga or Prenatal tab) can pick: base style + mode + level, as the engine filters them.
+ * Disliked poses are removed unless `withDislikes` is true (the pose list keeps them so they can be un-disliked).
+ */
+export function yogaPoolOf(s: AppState, type: PracticeType, withDislikes = false) {
+  const mode = yogaModeOf(type);
+  const style = yogaStyleOf(type) ?? s.yoga.style;
+  // postnatal practices are generated at level 3 at most (practiceSession.yogaOverrides)
+  const level = (mode === 'postnatal' ? Math.min(s.yoga.level, 3) : s.yoga.level) as Level;
+  if (style === 'nidra') return [];
+  return yogaPool({ style, mode, level, dislikes: withDislikes ? undefined : s.dislikes });
+}
 
 function LearnMore({ text }: { text: string }) {
   const t = useT();
@@ -27,7 +41,7 @@ export function BoostSheet({ onClose }: { onClose: () => void }) {
   const t = useT();
   const lang = useLang();
   const type = useStore(currentType);
-  const yoga = categoryOf(type) === 'yoga';
+  const yoga = isYogaPractice(type);
   const stored = useStore((s) => (yoga ? s.practice.boostsYoga : s.practice.boostsPilates) ?? []);
   const [sel, setSel] = useState<string[]>(stored);
   const groups: { title: string; icon: 'arm' | 'leaf'; ids: string[] }[] = yoga
@@ -89,15 +103,14 @@ export function ExercisesSheet({ onClose }: { onClose: () => void }) {
   const t = useT();
   const lang = useLang();
   const type = useStore(currentType);
-  const yogaLevel = useStore((s) => s.yoga.level);
+  const state = useStore((s) => s);
   const likes = useStore((s) => s.likes);
   const dislikes = useStore((s) => s.dislikes);
   const [filter, setFilter] = useState<'search' | 'all' | 'liked' | 'disliked'>('all');
   const [q, setQ] = useState('');
-  const cat = categoryOf(type);
-  const yoga = cat === 'yoga';
-  const style = yoga ? YOGA_STYLE_OF[type as keyof typeof YOGA_STYLE_OF] : null;
-  const lib = yoga ? YOGA.filter((m) => m.id !== 'savasana' && m.level <= yogaLevel && (!style || style === 'nidra' || (m.styles ?? []).includes(style === 'sunSalutation' ? 'vinyasa' : style))) : cat === 'pilates' ? PILATES : HIIT;
+  const cat = disciplineOf(type);
+  const yoga = isYogaPractice(type);
+  const lib = yoga ? yogaPoolOf(state, type, true) : cat === 'pilates' ? PILATES : HIIT;
   const name = (m: (typeof lib)[number]) => moveName(m, { lang, sanskrit: false });
   const list = [...lib]
     .sort((a, b) => name(a).localeCompare(name(b), lang))

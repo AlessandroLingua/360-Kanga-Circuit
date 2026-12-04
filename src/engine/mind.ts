@@ -110,7 +110,7 @@ export function generateNidra(minutes: number, sleep: boolean, lang: Lang, seed:
 
 // ───────────────────────────── Meditation ─────────────────────────────
 
-export type MeditationGoal = 'sleep' | 'stress' | 'focus' | 'breath' | 'timer';
+export type MeditationGoal = 'sleep' | 'stress' | 'focus' | 'breath' | 'timer' | 'walk';
 export type BreathPattern = 'box' | '478' | 'coherent' | 'calm';
 export const BREATH_PATTERNS: Record<BreathPattern, number[]> = {
   box: [4, 4, 4, 4],
@@ -181,6 +181,27 @@ const MED: Record<Exclude<MeditationGoal, 'timer'>, { intro: Bi[]; body: Bi[]; c
     ],
     close: [{ en: 'Let go of the counting. Carry this clarity into what comes next.', it: 'Lascia andare il conteggio. Porta questa chiarezza in ciò che farai dopo.' }],
   },
+  walk: {
+    intro: [{ en: 'Find a quiet stretch where you can walk slowly, indoors or outside. Stand still for a moment, feel your weight on both feet, and let the arms hang loose.', it: 'Trova un tratto tranquillo dove camminare lentamente, in casa o all\'aperto. Fermati un momento in piedi, senti il peso su entrambi i piedi e lascia le braccia morbide lungo i fianchi.' }],
+    // in practice order (see generateMeditation): start walking, feet, posture, breath with the steps, senses, open awareness
+    body: [
+      { en: 'Begin to walk a little slower than usual. There is nowhere to get to: each step is the whole practice.', it: 'Inizia a camminare un po\' più piano del solito. Non devi arrivare da nessuna parte: ogni passo è tutta la pratica.' },
+      { en: 'Notice the heel touching the ground, the weight rolling through the sole, the toes pushing away.', it: 'Nota il tallone che tocca terra, il peso che rotola lungo la pianta, le dita che spingono via.' },
+      { en: 'Feel the ground supporting you with every step. You are carried, step after step.', it: 'Senti il terreno che ti sostiene a ogni passo. Sei sostenuto, passo dopo passo.' },
+      { en: 'Feel the moment when one foot is lifted and the whole body balances on the other.', it: 'Senti l\'istante in cui un piede è sollevato e tutto il corpo si equilibra sull\'altro.' },
+      { en: 'Let the crown of the head float up and the shoulders soften. Walk tall, without stiffness.', it: 'Lascia che la sommità della testa salga leggera e le spalle si ammorbidiscano. Cammina alto, senza rigidità.' },
+      { en: 'Let the gaze rest softly a few metres ahead. You do not need to look at your feet.', it: 'Lascia lo sguardo morbido qualche metro davanti a te. Non serve guardarti i piedi.' },
+      { en: 'Let the arms swing naturally, in opposition to the legs, light and relaxed.', it: 'Lascia oscillare le braccia in modo naturale, opposte alle gambe, leggere e rilassate.' },
+      { en: 'Match the breath to your steps: a few steps as you breathe in, a few steps as you breathe out. Let the rhythm find itself.', it: 'Accorda il respiro ai passi: qualche passo mentre inspiri, qualche passo mentre espiri. Lascia che il ritmo si trovi da solo.' },
+      { en: 'Slow down even more for a few steps. Feel how much happens inside a single step.', it: 'Rallenta ancora per qualche passo. Senti quante cose accadono dentro un solo passo.' },
+      { en: 'When you reach the end of your path, pause, turn around slowly, and begin again.', it: 'Quando arrivi alla fine del percorso, fermati, girati lentamente e ricomincia.' },
+      { en: 'Now open to the sounds around you: near, far, and the sound of your own steps.', it: 'Ora apriti ai suoni intorno a te: vicini, lontani, e il suono dei tuoi passi.' },
+      { en: 'Feel the air on your face and hands. Is it cool or warm, still or moving?', it: 'Senti l\'aria sul viso e sulle mani. È fresca o tiepida, ferma o in movimento?' },
+      { en: 'Notice colours, light and shapes around you, as if seeing this place for the first time.', it: 'Nota colori, luce e forme intorno a te, come se vedessi questo luogo per la prima volta.' },
+      { en: 'If the mind runs ahead, come back to the next step. Lift, move, place.', it: 'Se la mente corre avanti, torna al prossimo passo. Solleva, sposta, appoggia.' },
+    ],
+    close: [{ en: 'Gradually come to a stop. Stand still, feel the body tingling and alive, and take one full breath before going on with your day.', it: 'Poco a poco fermati. Resta in piedi, senti il corpo vivo e presente, e fai un respiro pieno prima di riprendere la giornata.' }],
+  },
   breath: {
     intro: [{ en: 'Sit comfortably with a long spine. Follow the rhythm on the screen and the voice.', it: 'Siediti comodamente con la colonna lunga. Segui il ritmo sullo schermo e la voce.' }],
     body: [],
@@ -217,7 +238,10 @@ export function generateMeditation(cfg: MeditationConfig, seed: number): Session
     const close = Math.min(40, T * 0.1);
     const body = T - intro - close;
     // theme lines alternate with the goal's own guidance
-    const goalLines = r.shuffle(bank.body);
+    // walking follows an arc (start walking → feet → posture → breath → senses) and only then
+    // revisits lines, never the opening one, with the pauses widening as the walk goes on
+    const walk = cfg.goal === 'walk';
+    const goalLines = walk ? [...bank.body, ...r.shuffle(bank.body.slice(1))] : r.shuffle(bank.body);
     const themeLines = theme ? r.shuffle(theme.body) : [];
     const lines = theme ? goalLines.flatMap((g, k) => [themeLines[k % themeLines.length], g]) : goalLines;
     const gap = cfg.guidance !== undefined ? GUIDANCE_GAP[Math.max(0, Math.min(4, cfg.guidance))] : cfg.silence;
@@ -230,11 +254,21 @@ export function generateMeditation(cfg: MeditationConfig, seed: number): Session
     while (t < body - 10) {
       cues.push({ at: t, text: lines[i % lines.length][L] });
       i++;
-      t += 8 + gap;
+      t += (8 + gap) * (walk ? 1 + t / body : 1);
       if (!longDone && t > body * 0.5) {
         t += long;
         longDone = true;
       }
+    }
+    if (walk) {
+      // a short walk still travels the whole arc (evenly sampled, in order); a long one goes
+      // through it once and then revisits lines, never the opening one
+      const arc = bank.body;
+      const n = cues.length;
+      cues.forEach((c, k) => {
+        const idx = n < arc.length ? Math.round((k * (arc.length - 1)) / Math.max(1, n - 1)) : k < arc.length ? k : arc.length + ((k - arc.length) % (lines.length - arc.length));
+        c.text = lines[idx][L];
+      });
     }
     segs.push(seg(L === 'it' ? 'Introduzione' : 'Intro', 'intro', intro, [{ at: 0.5, text: bank.intro[0][L] }, ...(theme ? [{ at: Math.max(2, Math.min(intro - 15, 18)), text: theme.intro[L] }] : [])]));
     segs.push(seg(L === 'it' ? 'Pratica' : 'Practice', 'body', body, cues));

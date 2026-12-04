@@ -129,6 +129,8 @@ export interface FigureFrame {
   shot?: number;
   /** 3D only: draw a wall behind the back (wall sit). */
   wall?: boolean;
+  /** 3D only: sitting on a chair (chair yoga): a chair is drawn under the pelvis, which stays at seat height. */
+  chair?: boolean;
   /** 3D only: the back heel stays on the mat (warriors, triangle). */
   heelDown?: boolean;
   /** 3D only: yoga and Pilates are taught barefoot, HIIT in trainers. */
@@ -149,6 +151,8 @@ export const heelDown = (m: Move | undefined) => {
   return /warrior(?!\s*(3|iii))|triangle|side ?angle|pyramid|trikon|parsvako|parsvott|virabhadrasana(?!\s*iii)/i.test(n) && !/lunge|crescent|runner/i.test(n);
 };
 
+/** Poses done sitting on a chair (chair yoga). */
+export const needsChair = (m: Move | undefined) => m?.prop === 'chair';
 /** Exercises done leaning on a wall. */
 export const needsWall = (m: Move | undefined) => !!m && (/wall/i.test(m.id) || /wall/i.test(m.name.en ?? ''));
 
@@ -205,8 +209,9 @@ const toView = (sh: Shot, yaw: number, k: number) => ({
   elev: sh.elev,
   zoom: sh.push ? sh.zoom + (sh.push - sh.zoom) * k * k * (3 - 2 * k) : sh.zoom,
 });
-export function cameraFor(segIdx: number, f: Figure, yaw: number, t = 0, duration = 0): { orbit: number; elev: number; zoom: number; shot: number } {
-  const kind = kindOf(f);
+export function cameraFor(segIdx: number, f: Figure, yaw: number, t = 0, duration = 0, chair = false): { orbit: number; elev: number; zoom: number; shot: number } {
+  // on a chair: always filmed as seated work (arms overhead would otherwise switch to standing shots)
+  const kind = chair ? 'seated' : kindOf(f);
   // legs opened wide to the sides (a wide-legged fold, a straddle on the feet): filmed from the front
   // first, the only view that shows the stance; three-quarters would hide it behind the front leg
   const wide = kind === 'standing' && (f[13] ?? 0) >= 25;
@@ -233,13 +238,15 @@ export function cameraFor(segIdx: number, f: Figure, yaw: number, t = 0, duratio
 export function turnFor(m: Move | undefined, f: Figure): number {
   const y = yawFor(m);
   if (y > 45) return y;
+  // on a chair the body keeps one turn whatever the arms do (the camera never jumps between chair poses)
+  if (needsChair(m)) return 15;
   return isFloorPose(f) ? 10 : 35;
 }
 
 /** View for still pictures (thumbnails, previews). */
 export const stillView = (m: Move | undefined, f: Figure) => {
   const yaw = turnFor(m, f);
-  return { yaw, ...cameraFor(0, f, yaw), wall: needsWall(m), heelDown: heelDown(m), barefoot: m?.discipline !== 'hiit' };
+  return { yaw, ...cameraFor(0, f, yaw, 0, 0, needsChair(m)), wall: needsWall(m), chair: needsChair(m), heelDown: heelDown(m), barefoot: m?.discipline !== 'hiit' };
 };
 
 /** Figure to draw at `segElapsed` seconds into segment `idx`, with a smooth transition from the previous segment. */
@@ -249,6 +256,8 @@ export const stillView = (m: Move | undefined, f: Figure) => {
  */
 const SEATED_REST: Figure[] = [[180, 180, 25, 55, 25, 55, 95, -90, 95, -90, 0, 0, 0, 55, -75], [182, 176, 25, 55, 25, 55, 95, -90, 95, -90, 0, 0, 0, 55, -75]];
 const STANDING_REST: Figure[] = [STAND, [180, 178, 6, 0, -6, 0, 0, 0, 0, 0]];
+/** Waiting on the chair after chair work: sitting tall, hands on the thighs. */
+const CHAIR_REST: Figure[] = [[180, 180, 5, 45, 5, 45, 90, 0, 90, 0], [182, 176, 5, 45, 5, 45, 90, 0, 90, 0]];
 
 function restFrames(session: Session, idx: number): Figure[] {
   // the exercise before the rest (or, for a rest that opens the session, the one after it)
@@ -256,11 +265,12 @@ function restFrames(session: Session, idx: number): Figure[] {
   for (let j = idx - 1; j >= 0 && !ref; j--) if (session.segments[j].kind !== 'rest') ref = getMove(session.segments[j].moveId);
   ref ??= getMove(session.segments[idx].moveId);
   // judged on the starting position: a squat dips low but starts and ends standing
+  if (needsChair(ref)) return CHAIR_REST;
   return ref && isFloorPose(ref.frames[0]) ? SEATED_REST : STANDING_REST;
 }
 
 /** Keyframes, body turn and props of a segment as the main view shows it. */
-function segView(session: Session, idx: number): { fr: Figure[]; yaw: number; wall: boolean; heelDown: boolean } | null {
+function segView(session: Session, idx: number): { fr: Figure[]; yaw: number; wall: boolean; chair: boolean; heelDown: boolean } | null {
   const seg = session.segments[idx];
   if (!seg) return null;
   if (seg.kind === 'rest') {
@@ -268,16 +278,17 @@ function segView(session: Session, idx: number): { fr: Figure[]; yaw: number; wa
     // slowly, in the main view (a rest carries the id of the next move)
     const next = getMove(seg.moveId);
     const demo = next && frames(seg);
-    if (next && demo) return { fr: demo, yaw: turnFor(next, demo[0]), wall: needsWall(next), heelDown: heelDown(next) };
+    if (next && demo) return { fr: demo, yaw: turnFor(next, demo[0]), wall: needsWall(next), chair: needsChair(next), heelDown: heelDown(next) };
     // with nothing coming (a rest at the end), the teacher waits: cross-legged is drawn from the
     // side (the knees open sideways); standing faces the camera
     const fr = restFrames(session, idx);
-    return { fr, yaw: fr === SEATED_REST ? 10 : 90, wall: false, heelDown: false };
+    const chair = fr === CHAIR_REST;
+    return { fr, yaw: chair ? 15 : fr === SEATED_REST ? 10 : 90, wall: false, chair, heelDown: false };
   }
   const fr = frames(seg);
   if (!fr) return null;
   const m = getMove(seg.moveId);
-  return { fr, yaw: turnFor(m, fr[0]), wall: needsWall(m), heelDown: heelDown(m) };
+  return { fr, yaw: turnFor(m, fr[0]), wall: needsWall(m), chair: needsChair(m), heelDown: heelDown(m) };
 }
 
 function periodOf(seg: Segment) {
@@ -556,16 +567,17 @@ const plans = new WeakMap<Session, Map<number, Plan | null>>();
  * deciding it every frame from the moving exercise made the route (and its length) switch whenever
  * that pose crossed a threshold, and the body jumped from one route to the other.
  */
-function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number }): Plan | null {
+function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number; chair?: boolean }): Plan | null {
   let byIdx = plans.get(session);
   if (!byIdx) plans.set(session, (byIdx = new Map()));
   if (byIdx.has(idx)) return byIdx.get(idx)!;
   const seg = session.segments[idx];
   let prevFig: Figure | null = null;
   let prevYaw = v.yaw;
-  let prevCam = cameraFor(idx, v.fr[0], v.yaw);
+  let prevCam = cameraFor(idx, v.fr[0], v.yaw, 0, 0, v.chair);
   let prevSide: Segment['side'] | undefined;
   let prevMove: string | undefined;
+  let prevChair = false;
   for (let j = idx - 1; j >= 0 && !prevFig; j--) {
     const ps = session.segments[j];
     const pv = segView(session, j);
@@ -573,7 +585,8 @@ function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number })
       const entry = planOf(session, j, pv)?.tr ?? 0;
       prevFig = humanLoop(pv.fr, loopTime(ps, ps.duration - entry), periodOf(ps), pv.yaw > 45);
       prevYaw = pv.yaw;
-      prevCam = cameraFor(j, pv.fr[0], pv.yaw, ps.duration, ps.duration);
+      prevCam = cameraFor(j, pv.fr[0], pv.yaw, ps.duration, ps.duration, pv.chair);
+      prevChair = pv.chair;
       prevSide = ps.side;
       if (ps.kind !== 'rest') prevMove = ps.moveId;
     }
@@ -596,9 +609,24 @@ function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number })
     (prevMove === 'uttanasana' && seg.moveId === 'urdhvaHastasana')
   );
   const hinge: Figure = [106, 115, 63, 70, 63, 70, 13, -10, 13, -10];
-  let path = saluteFold ? [prevFig, hinge, start] : turning && (level(prevFig) === 'stand' || level(start) === 'stand' || (switching && hipHigh(prevFig) && hipHigh(start)))
+  // from one chair pose to the next the body stays on the chair: straight there, never through
+  // the floor stops (a chair fold reads as sitting on the mat, an upright chair sit as standing)
+  const onChair = !!v.chair && prevChair;
+  let path = onChair ? [prevFig, start] : saluteFold ? [prevFig, hinge, start] : turning && (level(prevFig) === 'stand' || level(start) === 'stand' || (switching && hipHigh(prevFig) && hipHigh(start)))
     ? [...transitionPath(prevFig, STAND), ...transitionPath(STAND, start).slice(1)]
     : transitionPath(prevFig, start);
+  // on the chair one foot always stays down: from a pose with one leg lifted into one lifting the
+  // other (a bilateral hold changing sides), the lifted foot comes down before the other rises
+  if (onChair) {
+    const footUp = (f: Figure) => { const sk = skeleton(f); return [sk.fFoot.y - sk.hip.y < 36, sk.nFoot.y - sk.hip.y < 36]; };
+    const [a, b] = [footUp(prevFig), footUp(start)];
+    if ((a[0] && b[1]) || (a[1] && b[0])) {
+      const down = [...start];
+      [down[6], down[7], down[8], down[9]] = [90, 0, 90, 0];
+      for (const i of [19, 20, 27, 28]) if (down[i] !== undefined) down[i] = 0;
+      path = [prevFig, down, start];
+    }
+  }
   // Set the feet down before lifting one knee at a time into tabletop.
   if (seg.kind !== 'rest' && seg.moveId === 'px_tavoloDaSupini' &&
       (prevMove === 'px_stiramentoMattutino' || prevMove === 'px_posizioneSupinaConGinocchiaPiegate')) {
@@ -666,17 +694,17 @@ function figureAtRaw(session: Session, idx: number, segElapsed: number): FigureF
 
   const breath = (Math.sin((2 * Math.PI * (startOf(session, idx) + segElapsed)) / 9) + 1) / 2;
   const barefoot = session.discipline !== 'hiit';
-  const cam = cameraFor(idx, v.fr[0], v.yaw, segElapsed, seg.duration);
+  const cam = cameraFor(idx, v.fr[0], v.yaw, segElapsed, seg.duration, v.chair);
   const plan = planOf(session, idx, v);
   if (plan && segElapsed < plan.tr) {
     const k = segElapsed / plan.tr;
     const ke = minJerk(k);
     // the body turns while standing at the stop, not while it bends (legs are timed by distance)
     const kt = plan.atK > 0 ? minJerk((k - plan.atK + 0.12) / 0.24) : ke;
-    return { fig: alongPath(plan.path, k, plan.prevYaw > 45 && v.yaw > 45, plan.prevYaw > 45, v.yaw > 45), breath, yaw: plan.prevYaw + (v.yaw - plan.prevYaw) * kt, ...cam, wall: v.wall, heelDown: v.heelDown, barefoot, ...supportsHint(heldDown(v.heelDown, groundedLeg(plan.path, k, plan.prevYaw > 45, v.yaw > 45))) };
+    return { fig: alongPath(plan.path, k, plan.prevYaw > 45 && v.yaw > 45, plan.prevYaw > 45, v.yaw > 45), breath, yaw: plan.prevYaw + (v.yaw - plan.prevYaw) * kt, ...cam, wall: v.wall, chair: v.chair, heelDown: v.heelDown, barefoot, ...supportsHint(v.chair ? false : heldDown(v.heelDown, groundedLeg(plan.path, k, plan.prevYaw > 45, v.yaw > 45))) };
   }
   const target = humanLoop(v.fr, loopTime(seg, segElapsed - (plan?.tr ?? 0)), periodOf(seg), v.yaw > 45);
-  return { fig: target, breath, yaw: v.yaw, ...cam, wall: v.wall, heelDown: v.heelDown, barefoot };
+  return { fig: target, breath, yaw: v.yaw, ...cam, wall: v.wall, chair: v.chair, heelDown: v.heelDown, barefoot };
 }
 
 /** During a rest: the exercise coming next, playing on a loop in the corner preview. */

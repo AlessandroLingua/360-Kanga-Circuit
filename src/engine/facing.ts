@@ -24,6 +24,8 @@ export const SIDEWAYS = new Set([
   'yx_flussoNelGuerriero2', 'yx_rotazioneDelBraccioInPancaLateraleConGinocchioAbbassato',
   // pilates: side-lying and side-bending work
   'mermaid',
+  // chair yoga: the crescent side bend (the chair turns with the body)
+  'chairCrescent',
   // hiit: lateral movement
   // (skaters are drawn from the side: the forward lean and the leg sweeping behind read best at three-quarters)
   'jumpingJacks', 'x_sideLungeHold',

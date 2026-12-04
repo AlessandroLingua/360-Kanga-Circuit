@@ -90,10 +90,49 @@ function sideLeg(angle: number, opening: number, shin = angle) {
   return [-90, -94, 78, 20, -135, 38, angle, shin, 94, 94, 0, opening, 1];
 }
 
+/** Lying on the left side, top (right) knee bent with the foot planted in front: the straight
+ *  bottom (left) leg lifts towards the ceiling by `lift` degrees (inner-thigh work). */
+const innerLeg = (lift: number) => [-90, -94, -135, 38, 78, 20, 94, 94, 150, 60, 0, 0, -1, 0, 0, 0, 0, 0, 0, -lift, -lift];
+const fPlank = YOGA_BY_ID.forearmPlank?.frames[0] ?? [99, 99, 0, 90, 0, 90, -80, -80, -80, -80];
+const hPlank = [114, 110, 0, 0, 0, 0, -66, -66, -66, -66];
+const hug = [-90, -95, 140, 115, 140, 115, -145, 90, -145, 90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -50, 0.75];
+const hugWith = (i: number, v: number) => hug.map((x, k) => (k === i ? v : x));
+const bridgeUp = [-45, -80, 90, 90, 90, 90, 100, -5, 100, -5, -6];
+const spineTwist = (t: number) => [180, 180 + 0, -90, -90, 90, 90, 90, 90, 90, 90, 0, 0, 0, 0, 0, 0, 0, t * 0.6, 0, 0, 0, 0, t];
+const seatedArmsUp = (t: number) => [180, 180, 178, 178, 178, 178, 95, -90, 95, -90, 0, 0, 0, 55, -75, 0, 0, t * 0.6, 0, 0, 0, 0, t, 0, 0.22];
+
 const neckRoll = (turn: number, tilt: number) =>
   [114, 125, -36, 58, -36, 58, -90, -90, -90, -90, -4, 0, 0, 0, 0, 0, 0, turn, tilt];
 
 const variations: Record<string, Family> = {
+  // ── corrections from a name-by-name review: the figure now does what the name says ──
+  "preparazione interno coscia sul fianco": { ...F.innerThigh, frames: [innerLeg(0)] },
+  "sollevamento dell'interno coscia sul fianco": { ...F.innerThigh, frames: [innerLeg(0), innerLeg(28)] },
+  "impulsi con l'interno coscia sul fianco": { ...F.innerThigh, frames: [innerLeg(12), innerLeg(24)] },
+  "cerchi con l'interno coscia sul fianco": { ...F.innerThigh, frames: [innerLeg(12), [...innerLeg(18).slice(0, 6), 104, 104, ...innerLeg(18).slice(8)], innerLeg(24), [...innerLeg(18).slice(0, 6), 84, 84, ...innerLeg(18).slice(8)]] },
+  'abbassamento delle ginocchia stando sugli avambracci': { ...F.forearmPlank, frames: [fPlank, [110, 106, 0, 90, 0, 90, -70, -150, -70, -150]], cue: c('From a forearm plank, lower both knees to the mat and lift them again, hips level.', 'Dalla panca sugli avambracci, appoggia le ginocchia al tappetino e risollevale, anche allineate.') },
+  'sega in panca sugli avambracci': { ...F.forearmPlank, frames: [fPlank, [94, 96, -25, 75, -25, 75, -86, -86, -86, -86]], cue: c('In a forearm plank, rock the body forward and back over the toes, keeping one long line.', 'Nella panca sugli avambracci, dondola il corpo avanti e indietro sulle punte, in una linea lunga.') },
+  'sega in panca': { ...F.plank, frames: [hPlank, [106, 104, -22, -22, -22, -22, -72, -72, -72, -72]], cue: c('In plank, rock the body forward and back over the toes, keeping one long line.', 'In panca, dondola il corpo avanti e indietro sulle punte, in una linea lunga.') },
+  'piegamenti serrati sugli avambracci': { ...F.forearmPlank, frames: [fPlank, hPlank], cue: c('From the forearms press up to the hands one arm at a time, then lower back down.', 'Dagli avambracci sali sulle mani un braccio alla volta, poi torna giù.') },
+  'estensione della schiena sulla pancia': { ...F.swan, from: ['swan'] },
+  'cerchi con le ginocchia al petto': { ...F.kneesChest, frames: [hug, hugWith(15, 12), hugWith(6, -165).map((x, k) => (k === 8 ? -165 : x)), hugWith(15, -12)] },
+  "da un lato all'altro abbracciando le ginocchia": { ...F.kneesChest, frames: [hugWith(15, 20), hugWith(15, -20)] },
+  'testa a destra e sinistra abbracciando le ginocchia': { ...F.kneesChest, frames: [hugWith(17, 25), hugWith(17, -25)] },
+  'stiramento di una gamba': { ...F.legStretch, from: ['singleLegStretch'] },
+  'rotazione da seduti con le braccia in alto': { ...F.seatedTwist, sided: false, frames: [seatedArmsUp(40), seatedArmsUp(-40)] },
+  'rotazione della schiena da seduti': { ...F.saw, sided: false, frames: [spineTwist(45), spineTwist(-45)], cue: c('Legs long, arms wide; twist from the waist to one side and the other, hips still.', 'Gambe lunghe, braccia aperte; ruota dalla vita da un lato e dall’altro, bacino fermo.') },
+  'torsione spinale da seduti': { ...F.saw, sided: false, frames: [spineTwist(45), spineTwist(-45)], cue: c('Legs long, arms wide; twist from the waist to one side and the other, hips still.', 'Gambe lunghe, braccia aperte; ruota dalla vita da un lato e dall’altro, bacino fermo.') },
+  'ponte con gamba sollevata': { ...F.bridge, sided: true, level: 2, frames: [bridgeUp, [-45, -80, 90, 90, 90, 90, 100, -5, 100, 100, -6]] },
+  'ponte nella figura a quattro': { ...F.bridge, sided: true, frames: [[-90, -92, 88, 88, 88, 88, 165, 90, 135, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 52, -98], [-50, -80, 90, 90, 90, 90, 160, 80, 100, -5, -6, 0, 0, 0, 0, 0, 0, 0, 0, 52, -98]] },
+  'sollevamento dei talloni nel ponte': { ...F.bridge, frames: [bridgeUp, [-38, -78, 90, 90, 90, 90, 92, -20, 92, -20, -6]] },
+  'crunch da supini con le gambe incrociate': { ...F.curl, frames: [[-90, -90, 125, 70, 125, 70, 180, 90, 180, 90], [-109, -123, 120, 120, 120, 120, 180, 90, 180, 90, 6]] },
+  'gambe fuori e dentro in tavolo da supini': { ...F.supineMove, frames: [[-90, -90, 88, 88, 88, 88, 180, 90, 180, 90], [-90, -90, 88, 88, 88, 88, 135, 135, 135, 135]] },
+  'tavolo obliquo da supini': { ...F.crissCross, from: ['crissCross'] },
+  'sollevamento gamba in diagonale e abbassamento in tavolo': { ...F.quadruped, frames: [tabletop, [105, 110, 0, 0, 0, 0, -95, -95, 0, -90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 25]] },
+  'cucciolo di reso': { ...F.puppy, frames: [[60, 62, 88, 88, 88, 88, 0, -90, 0, -90, -4]] },
+  'allungamento delle gambe': { ...F.stretch, sided: true, frames: [[-90, -90, 150, 150, 150, 150, 90, 90, 178, 178]] },
+  'stiramento laterale': { ...F.mermaid, from: ['seatedSideBend'] },
+  'torsione con gambe estese da supini': { ...F.supineTwist, frames: [[-90, -98, 180, 180, 180, 180, 120, 120, 120, 120, 0, 0, 0, 0, 0, 72, 88]] },
   'rotazione del collo sulla pancia': { ...F.prone, frames: [neckRoll(-22, 8), neckRoll(0, 0), neckRoll(22, -8), neckRoll(0, 0)], cue: c('Keep the chest still and gently turn the head from side to side.', 'Tieni fermo il petto e gira dolcemente la testa da un lato all’altro.') },
   'preparazione posizione sul fianco': { ...F.sideLying, frames: [sideLeg(94, 0)] },
   'sollevamento e abbassamento sul fianco': { ...F.sideLying, frames: [sideLeg(94, 3), sideLeg(94, 66)] },
@@ -204,7 +243,7 @@ export function buildPilatesCatalog(core: Move[]): Move[] {
     const s = raw.toLowerCase();
     let frames = tpl.length === 1 ? tpl[0] : tpl.map((f) => f[0]);
     const dynamic = /impulsi|cerchi|sollevamento|abbassamento|alternat|oscillazion|rotazione|tocco|fuori e dentro|da un lato/.test(s);
-    if (!dynamic && /preparazione|posizione|^tavolo$|^panca$|stiramento|sulla pancia/.test(s)) frames = [frames[0]];
+    if (!dynamic && !variations[s] && /preparazione|posizione|^tavolo$|^panca$|stiramento|sulla pancia/.test(s)) frames = [frames[0]];
     out.push({
       id: slug(raw),
       discipline: 'pilates',

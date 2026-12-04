@@ -3,7 +3,7 @@ import { Dial, Icon, MoveThumb, Sheet, StepSlider } from '../components/kit';
 import { Field, Slider } from '../components/ui';
 import { moveName } from '../engine/cues';
 import { HIIT, PILATES } from '../engine/library/fitness';
-import { allowed, CATALOG, CATEGORIES, categoryOf, disciplineOf, MIX_GROUPS, MIX_PRESETS, moveGroups, POPULAR, PRACTICE_THUMB, PRACTICE_TYPES, practiceOfEntry, surpriseOfDay, usesBoosts, usesMix, usesTheme, type PracticeCategory, type PracticeType } from '../engine/practice';
+import { allowed, CATALOG, CATEGORIES, categoryOf, disciplineOf, isYogaPractice, MIX_GROUPS, MIX_PRESETS, moveGroups, POPULAR, PRACTICE_THUMB, PRACTICE_TYPES, practiceOfEntry, surpriseOfDay, usesBoosts, usesMix, usesTheme, type PracticeCategory, type PracticeType } from '../engine/practice';
 import { newSeed } from '../engine/rng';
 import type { Session } from '../engine/types';
 import { fill, useLang, useT } from '../i18n';
@@ -97,7 +97,8 @@ export function secondSelector(state: AppState, t: (k: StrKey) => string, lang: 
   const { mixId } = state.practice;
   const cat = categoryOf(type);
   const med = state.meditation;
-  const boosts = (cat === 'yoga' ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [];
+  const boosts = (isYogaPractice(type) ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [];
+  const GUIDE: StrKey[] = ['guidanceLess', 'guidanceLow', 'guidanceNormal', 'guidanceHigh', 'guidanceMost'];
   return usesMix(type)
     ? { label: t('mix'), value: mixId === 'custom' ? t('custom') : pickRow(MIX_LABEL[mixId] ?? MIX_LABEL.fullBody, lang), open: 'mix' }
     : usesBoosts(type)
@@ -110,6 +111,8 @@ export function secondSelector(state: AppState, t: (k: StrKey) => string, lang: 
             ? { label: t('pattern'), value: t(`p_${med.pattern}`), open: 'settings' }
             : type === 'medTimer'
               ? { label: t('bell'), value: med.bellMinutes ? `${med.bellMinutes} ${t('min')}` : t('noneF'), open: 'settings' }
+              : type === 'medWalking'
+                ? { label: t('guidanceProp'), value: t(GUIDE[Math.max(0, Math.min(4, med.guidance ?? 2))]), open: 'settings' }
               : cat === 'pilates'
                 ? { label: t('level'), value: t(`level${state.pilates.level}`), open: 'settings' }
                 : { label: t('pace'), value: t(`pace${state.hiit.pace}`), open: 'settings' };

@@ -24,6 +24,13 @@ export type YogaStyle =
   | 'sunSalutation'
   | 'nidra';
 
+/**
+ * Practice modifier applied on top of a base YogaStyle (see YogaConfig.mode):
+ * power = strength flow with repeated pulses, somatic = slow floor awareness, standing = no floor work,
+ * chair = seated on a chair (moves with prop 'chair'), prenatal / postnatal = pregnancy-safe filters.
+ */
+export type YogaMode = 'power' | 'somatic' | 'standing' | 'chair' | 'prenatal' | 'postnatal';
+
 export const FOCUS_AREAS = [
   'hipOpeners',
   'hipFlexors',
@@ -90,6 +97,13 @@ export interface Move {
   tags?: MoveTag[];
   /** Styles in which this pose is appropriate (yoga only). */
   styles?: YogaStyle[];
+  /**
+   * Prop the pose is done with. 'chair' = sitting on a chair (feet on the floor, thighs horizontal,
+   * shins vertical, pelvis held at chair height like a wall sit): such moves are used only by the
+   * chair-yoga mode, are selected by this flag alone (their `styles` are ignored) and are never
+   * picked by any other yoga practice. The 3D view draws a chair under the pelvis.
+   */
+  prop?: 'chair';
   /** Estimated MET for calorie calculations. */
   met: number;
   /** Optional HD clip (from clip manifest). */

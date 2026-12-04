@@ -125,6 +125,8 @@ export interface DrawTheme {
   floorAt?: number;
   /** Draw only the floor, mat and shadow (the 3D figure is drawn on top). */
   floorOnly?: boolean;
+  /** Sitting on a chair (chair yoga): a simple chair is drawn under the pelvis. */
+  chair?: boolean;
 }
 
 // ───────── human figure ─────────
@@ -173,6 +175,16 @@ const sampleProfile = (arr: number[], t: number) => {
 /** Draw the figure grounded on a floor line, centred horizontally. `breath` 0..1 adds a subtle chest rise. */
 export function drawFigure(ctx: CanvasRenderingContext2D, f: Figure, w: number, h: number, theme: DrawTheme, breath = 0) {
   const s = skeleton(f);
+  // a side view cannot show a leg crossed over the other (figure[19] / [20]): on the chair (figure
+  // four) the crossed ankle is drawn resting on the near knee instead of a leg stretched forward;
+  // a shin swung less far across puts the sole against the calf, below the knee
+  if (theme.chair && (f[20] ?? 0) < -45) s.fFoot = { x: s.nKnee.x, y: s.nKnee.y + ((f[20] ?? 0) > -90 ? 10 : -4) };
+  // (a turned-out knee with its shin swung back in, figure[28] / [29], is the same seated tree on
+  // either leg: that foot is drawn against the other calf)
+  else if (theme.chair && f[28] && (f[29] ?? 0) < 0) {
+    if (f[28] > 0) s.fFoot = { x: s.nKnee.x, y: s.nKnee.y + 10 };
+    else s.nFoot = { x: s.fKnee.x, y: s.fKnee.y + 10 };
+  }
   const b = bounds(s);
   const floorAt = theme.floorAt ?? 0.84;
   // fixed scale for a consistent size, shrunk only when a pose is taller (arms overhead) or wider
@@ -301,6 +313,19 @@ export function drawFigure(ctx: CanvasRenderingContext2D, f: Figure, w: number, 
     ctx.fill();
   };
 
+  if (theme.chair) {
+    // a chair under the pelvis (hip at 0,0, facing +x): seat under the thighs, legs to the floor,
+    // backrest behind the back
+    const fl = b.maxY + 3;
+    const metal = '#3a3d42';
+    const wood = '#9a7350';
+    capsule({ x: -14, y: 12 }, { x: -14, y: fl }, 1.2, 1.2, metal);
+    capsule({ x: 24, y: 12 }, { x: 24, y: fl }, 1.2, 1.2, metal);
+    capsule({ x: -16, y: 12 }, { x: -19, y: -40 }, 1.2, 1.2, metal);
+    capsule({ x: -17.5, y: -22 }, { x: -18.8, y: -38 }, 2.2, 2.2, wood);
+    capsule({ x: -16, y: 10 }, { x: 26, y: 10 }, 2, 2, wood);
+  }
+
   // far side first
   leg(s.hip, s.fKnee, s.fFoot, true);
   arm(s.shoulder, s.fElbow, s.fHand, true);
@@ -363,6 +388,8 @@ export function swapSides(f: Figure): Figure {
   if (rest[1]) rest[1] = -rest[1];
   // legs dropped to one side (figure[15]) go to the other side
   if (rest[4]) rest[4] = -rest[4];
+  // one knee turned out (figure[28]) is the other knee (its shin swung in, figure[29], goes with it)
+  if (rest[17]) rest[17] = -rest[17];
   return [t, h, nua, nfa, fua, ffa, nth, nsh, fth, fsh, c, ...rest];
 }
 

@@ -37,7 +37,7 @@ export function FigureCanvas({ frameRef, className, floorAt }: { frameRef: React
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const f = frameRef.current;
-      if (f && theme) drawAnyFigure(ctx, f.fig, w, h, { ...theme, floorAt: floorRef.current }, f.breath, { yaw: f.yaw, orbit: f.orbit, elev: f.elev, wall: f.wall, t: f.t, effort: f.effort, heelDown: f.heelDown, barefoot: f.barefoot, grounded: f.grounded, settle: f.settle, zoom: f.zoom, shot: f.shot });
+      if (f && theme) drawAnyFigure(ctx, f.fig, w, h, { ...theme, floorAt: floorRef.current }, f.breath, { yaw: f.yaw, orbit: f.orbit, elev: f.elev, wall: f.wall, chair: f.chair, t: f.t, effort: f.effort, heelDown: f.heelDown, barefoot: f.barefoot, grounded: f.grounded, settle: f.settle, zoom: f.zoom, shot: f.shot });
       else ctx.clearRect(0, 0, w, h);
       raf = requestAnimationFrame(draw);
     };

@@ -1,5 +1,6 @@
 import { translateCues } from '../../i18n/catalog';
 import { buildYogaCatalog } from './yogaCatalog';
+import { CHAIR_YOGA } from './chairYoga';
 import type { L10n, Move, YogaStyle } from '../types';
 
 const n = (en: string, it: string, es: string, fr: string, de: string, pt: string): L10n => ({ en, it, es, fr, de, pt });
@@ -418,6 +419,15 @@ const YOGA_CORE: Move[] = [
     short: c('Open and receive.', 'Apriti e accogli.'),
     focus: ['hipOpeners', 'chestOpening'], styles: ['restorative', 'yin', 'gentle'], frames: [[-90, -90, 80, 80, 80, 80, 135, -45, 135, -45, 0, 0, 0, 84, -72]],
   }),
+  // pregnancy final rest: sitting back against a wall, never flat on the back (styles: [] = never picked as a pose)
+  y({
+    id: 'wallSupportedRest', position: 'seated', level: 1, intensity: 0.5,
+    name: n('Supported Rest Against the Wall', 'Riposo sostenuto alla parete', 'Descanso apoyado en la pared', 'Repos soutenu contre le mur', 'Gestützte Ruhe an der Wand', 'Descanso apoiado na parede'),
+    cue: c('Sit on a cushion with the back leaning on a wall or on stacked cushions, soles together and knees resting open, hands on the belly. Let the support carry your weight.', 'Siediti su un cuscino con la schiena appoggiata alla parete o a dei cuscini impilati, piante unite e ginocchia aperte e rilassate, mani sulla pancia. Lascia che il sostegno porti il tuo peso.'),
+    short: c('Lean back and rest.', 'Appoggiati e riposa.'),
+    focus: [], styles: [], frames: [[190, 184, 22, 75, 22, 75, 100, -95, 100, -95, 0, 0, 0, 62, -82]],
+    met: 1.3,
+  }),
   y({
     id: 'supportedFish', sanskrit: 'Supported Matsyasana', position: 'supine', level: 1, intensity: 1,
     name: n('Supported Fish', 'Pesce supportato', 'Pez con apoyo', 'Poisson soutenu', 'Gestützter Fisch', 'Peixe apoiado'),
@@ -495,6 +505,7 @@ const YOGA_CORE: Move[] = [
 ];
 
 /** Core poses plus the extended catalog (figures borrowed from core poses). */
-export const YOGA: Move[] = translateCues([...YOGA_CORE, ...buildYogaCatalog(YOGA_CORE)]);
+// (chair poses last: they are no base for the catalog, and only chair yoga picks them)
+export const YOGA: Move[] = translateCues([...YOGA_CORE, ...buildYogaCatalog(YOGA_CORE), ...CHAIR_YOGA]);
 
 export const YOGA_BY_ID: Record<string, Move> = Object.fromEntries(YOGA.map((m) => [m.id, m]));

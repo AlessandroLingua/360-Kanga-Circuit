@@ -80,6 +80,41 @@ const F: Record<string, Family> = {
   kneeLiftAnkle: { frames: [[180, 180, 15, 45, 15, 45, 90, 8, 0, 0], [180, 180, 15, 45, 15, 45, 90, -8, 0, 0]], from: [], position: 'standing', focus: ['balance'], intensity: 1.5, level: 1, styles: STANDING, sided: true, cue: c('Knee at hip height, standing leg long; circle the foot slowly from the ankle.', 'Ginocchio all\'altezza dell\'anca, gamba d\'appoggio lunga; disegna cerchi lenti con il piede partendo dalla caviglia.') },
   // sitting on the mat, hands behind: the legs swing out long and draw back in, heels sliding on the mat
   seatedWipers: { frames: [[200, 190, -30, -30, -30, -30, 125, -45, 125, -45], [195, 188, -30, -30, -30, -30, 100, 60, 100, 60]], from: [], position: 'seated', focus: ['hamstrings', 'hipFlexors'], intensity: 1.3, level: 1, styles: FLOOR, cue: c('Hands behind you, slide the heels out until the legs are almost long, then draw the knees back in.', 'Mani dietro, fai scivolare i talloni finché le gambe sono quasi distese, poi riporta le ginocchia verso di te.') },
+  // ── poses whose name asks for more than the base pose (checked against Down Dog's pose names) ──
+  // down dog with one leg lifted high behind, in line with the trunk
+  threeLegged: { from: ['threeLeggedDog'], position: 'inverted', focus: ['hamstrings', 'shoulders', 'balance'], intensity: 3, level: 1, styles: [...STANDING, 'sunSalutation'], sided: true, cue: c('From down dog, lift one leg high behind you, hips square, the standing heel reaching down.', 'Dal cane a testa in giù, solleva una gamba alta dietro di te, fianchi paralleli, il tallone a terra che scende.') },
+  // down dog pedalling the feet: one heel down while the other knee bends
+  dogPedal: { frames: [[40, 28, 40, 40, 40, 40, -27, -27, -27, -27], [40, 28, 40, 40, 40, 40, -27, -27, 0, -60]], from: [], position: 'inverted', focus: ['hamstrings', 'shoulders'], intensity: 2.5, level: 1, styles: [...STANDING, 'sunSalutation'], cue: c('In down dog, bend one knee and press the other heel down, then switch; let the hips sway.', "Nel cane a testa in giù, piega un ginocchio e spingi l'altro tallone verso terra, poi alterna; lascia ondeggiare i fianchi.") },
+  // curtsy lunge: the back leg steps behind and across, both knees bend, hands on the hips
+  curtsy: { frames: [[178, 178, 20, 60, 20, 60, -28, -88, 78, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, -28, 0]], from: [], position: 'standing', focus: ['legStrength', 'glutes', 'balance'], intensity: 3, level: 1, styles: STANDING, sided: true, cue: c('Step one leg behind and across, bend both knees, hips square and the chest tall.', 'Porta una gamba dietro e incrociata, piega entrambe le ginocchia, bacino dritto e petto alto.') },
+  // dead bug: arms up, shins in tabletop; one arm reaches overhead while the opposite leg lengthens
+  deadBug: { frames: [[-90, -90, 180, 180, 180, 180, 180, 90, 180, 90], [-90, -90, -100, -100, 180, 180, 180, 90, 105, 105]], from: [], position: 'supine', focus: ['core'], intensity: 2.2, level: 1, styles: MOBILITY, cue: c('On your back, arms up and shins parallel to the floor; reach one arm back and the opposite leg long, lower back heavy.', 'Sulla schiena, braccia in alto e stinchi paralleli al pavimento; allunga un braccio indietro e la gamba opposta, zona lombare pesante.') },
+  // standing on one leg, the other knee lifted to hip height, hands on the hips
+  kneeLift: { frames: [[180, 180, 15, 45, 15, 45, 90, 0, 0, 0]], from: [], position: 'standing', focus: ['balance', 'hipFlexors'], intensity: 1.8, level: 1, styles: STANDING, sided: true, cue: c('Lift one knee to hip height, standing leg long and strong, hips level.', "Solleva un ginocchio all'altezza dell'anca, gamba d'appoggio lunga e forte, bacino in bolla.") },
+  // twisted chair (open variation): knees bent, one hand down outside the knee, the other arm up, chest turned
+  chairTwist: { frames: [[150, 160, 180, 180, 30, 30, 70, -15, 70, -15, 0, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 60]], from: [], position: 'standing', focus: ['twists', 'legStrength'], intensity: 3.2, level: 2, styles: STANDING, sided: true, cue: c('Sit low in chair, turn the chest to one side, one hand outside the opposite knee and the other arm reaching up.', "Scendi nella sedia, ruota il petto da un lato, una mano fuori dal ginocchio opposto e l'altro braccio verso l'alto.") },
+  // standing twist: arms swing loosely around the body from side to side
+  standingTwist: { frames: [[180, 180, 20, 60, 20, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 35, 0, 0, 0, 30, 45], [180, 180, 20, 60, 20, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, -35, 0, 0, 0, 30, -45]], from: [], position: 'standing', focus: ['twists', 'spineMobility'], intensity: 1.5, level: 1, styles: [...STANDING, 'sunSalutation'], cue: c('Feet rooted, let the arms swing loosely as you turn from one side to the other.', "Piedi radicati, lascia oscillare le braccia morbide mentre ruoti da un lato all'altro.") },
+  // standing side bend, facing the camera: arms overhead, the body arcs to one side
+  standingSide: { frames: [[180, 180, 178, 178, 182, 182, 0, 0, 0, 0], [198, 196, 200, 200, 206, 206, 0, 0, 0, 0]], facing: 90, from: [], position: 'standing', focus: ['flexibility', 'shoulders'], intensity: 1.5, level: 1, styles: [...STANDING, 'sunSalutation'], sided: true, cue: c('Arms overhead, root through both feet and arc the body to one side, ribs lifting away from the hips.', 'Braccia sopra la testa, radica entrambi i piedi e inarca il corpo di lato, le costole che si allontanano dal bacino.') },
+  // forward fold, one hand down and the other arm reaching to the sky
+  foldTwist: { frames: [[18, 10, -22, 4, 178, 178, 14, -14, 14, -14, 8, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 60]], from: [], position: 'standing', focus: ['twists', 'hamstrings'], intensity: 2, level: 1, styles: STANDING, sided: true, cue: c('Folded forward, one hand down under the face, the other arm opening up to the sky.', "Piegato in avanti, una mano a terra sotto il viso, l'altro braccio che si apre verso il cielo.") },
+  // bird dog: from tabletop, one arm forward and the opposite leg back, then down
+  birdDog: { frames: [[105, 110, 0, 0, 0, 0, 0, -90, 0, -90], [105, 110, 0, 0, 95, 95, -90, -90, 0, -90]], from: [], position: 'kneeling', focus: ['core', 'balance', 'lowerBack'], intensity: 2, level: 1, styles: MOBILITY, sided: true, cue: c('From tabletop, reach one arm forward and the opposite leg back, long from fingertips to heel, hips level.', 'Dal tavolo, allunga un braccio in avanti e la gamba opposta indietro, lunga dalle dita al tallone, bacino in bolla.') },
+  // tabletop, one arm opening up to the sky, the chest turning with it
+  tableArmUp: { frames: [[105, 110, 0, 0, 0, 0, 0, -90, 0, -90], [105, 120, 0, 0, 178, 178, 0, -90, 0, -90, 0, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 60]], from: [], position: 'kneeling', focus: ['twists', 'shoulders', 'chestOpening'], intensity: 1.5, level: 1, styles: MOBILITY, sided: true, cue: c('From tabletop, open one arm up to the sky and follow the hand with the eyes, then bring it back down.', 'Dal tavolo, apri un braccio verso il cielo seguendo la mano con lo sguardo, poi riportalo giù.') },
+  // tabletop, one leg straight out to the side, foot on the mat
+  tableLegSide: { frames: [[105, 110, 0, 0, 0, 0, 0, 0, 0, -90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 85, 85]], from: [], position: 'kneeling', focus: ['hipOpeners', 'hamstrings'], intensity: 1.8, level: 1, styles: FLOOR, sided: true, cue: c('From tabletop, extend one leg straight out to the side, foot on the mat, and ease the hips back.', 'Dal tavolo, distendi una gamba di lato con il piede a terra e porta piano il bacino indietro.') },
+  // tabletop, one leg straight back with the toes tucked, the heel pressing back
+  tableCalf: { frames: [[105, 110, 0, 0, 0, 0, -72, -72, 0, -90]], from: [], position: 'kneeling', focus: ['hamstrings'], intensity: 1.5, level: 1, styles: MOBILITY, sided: true, cue: c('From tabletop, straighten one leg back, toes tucked, and press the heel away.', 'Dal tavolo, distendi una gamba indietro, dita del piede puntate a terra, e spingi via il tallone.') },
+  // tabletop with the head turning to look at the hip (side body stretch)
+  tableSide: { frames: [[105, 110, 0, 0, 0, 0, 0, -90, 0, -90, 0, 0, 0, 0, 0, 0, 0, 45]], from: [], position: 'kneeling', focus: ['flexibility', 'spineMobility'], intensity: 1.3, level: 1, styles: MOBILITY, sided: true, cue: c('From tabletop, curve the side body and look back towards the hip.', "Dal tavolo, curva il fianco e guarda indietro verso l'anca.") },
+  // tabletop: one bent leg lifts behind, sole to the sky, pulsing up
+  tableLegPulse: { frames: [[105, 110, 0, 0, 0, 0, -80, 170, 0, -90], [105, 110, 0, 0, 0, 0, -100, 175, 0, -90]], from: [], position: 'kneeling', focus: ['glutes', 'core'], intensity: 2, level: 1, styles: MOBILITY, sided: true, cue: c('From tabletop, lift one bent leg behind you, sole to the sky, and pulse it up.', "Dal tavolo, solleva una gamba piegata dietro di te, pianta verso il cielo, e spingi verso l'alto.") },
+  // tabletop, still: wrists or hips stretching
+  tableHold: { from: ['tableTop'], position: 'kneeling', focus: ['armStrength', 'hipOpeners'], intensity: 1, level: 1, styles: MOBILITY, cue: c('Hands under the shoulders, knees under the hips; move slowly and only within an easy range.', "Mani sotto le spalle, ginocchia sotto le anche; muoviti lentamente e solo in un'ampiezza facile.") },
+  // sitting cross-legged, hands on the knees: arch the chest forward, then round the back
+  seatedCatCow: { frames: [[186, 205, 42, 85, 42, 85, 95, -90, 95, -90, -18, 0, 0, 55, -75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.22], [168, 145, 55, 95, 55, 95, 95, -90, 95, -90, 18, 0, 0, 55, -75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.22]], from: [], position: 'seated', focus: ['spineMobility', 'lowerBack'], intensity: 1.2, level: 1, styles: MOBILITY, cue: c('Sitting, hands on the knees: inhale and lift the chest forward, exhale and round the back.', 'Da seduto, mani sulle ginocchia: inspira e porta il petto in avanti, espira e arrotonda la schiena.') },
   tree: { from: ['tree'], position: 'standing', focus: ['balance'], intensity: 2, level: 1, styles: STANDING, sided: true, cue: c('Foot on the calf or inner thigh, never the knee; press foot and leg into each other.', 'Piede sul polpaccio o sull\'interno coscia, mai sul ginocchio; premi piede e gamba uno contro l\'altro.') },
   dancer: { from: ['dancer'], position: 'standing', focus: ['balance', 'backbends', 'quads'], intensity: 3.5, level: 3, styles: STANDING, sided: true, cue: c('Hold the back foot, kick it into the hand and tip forward as the chest lifts.', 'Afferra il piede dietro, spingilo nella mano e inclinati in avanti sollevando il petto.') },
   chair: { from: ['chair'], position: 'standing', focus: ['legStrength', 'quads'], intensity: 3, level: 1, styles: STANDING, cue: c('Sit back as if into a chair, weight in the heels, arms reaching up alongside the ears.', 'Siediti indietro come su una sedia, peso sui talloni, braccia in alto accanto alle orecchie.') },
@@ -148,6 +183,23 @@ const F: Record<string, Family> = {
 
 /** Ordered keyword rules on the Italian name: first match wins. */
 const RULES: [RegExp, string][] = [
+  [/^cane a tre gambe$/i, 'threeLegged'],
+  [/movimento nel cane/i, 'dogPedal'],
+  [/affondi di cortesia/i, 'curtsy'],
+  [/dead bug/i, 'deadBug'],
+  [/^ginocchio sollevato$/i, 'kneeLift'],
+  [/^sedia incrociata$/i, 'chairTwist'],
+  [/^torsione in tadasana$/i, 'standingTwist'],
+  [/^stiramento laterale in piedi$/i, 'standingSide'],
+  [/^torsione nel piegamento in avanti$/i, 'foldTwist'],
+  [/arti opposti/i, 'birdDog'],
+  [/^tavolo con braccio sollevato$/i, 'tableArmUp'],
+  [/interno coscia nel tavolo/i, 'tableLegSide'],
+  [/polpaccio nel tavolo/i, 'tableCalf'],
+  [/^stiramento laterale nel tavolo$/i, 'tableSide'],
+  [/gamba piegata in tavolo|piegamenti della gamba in tavolo/i, 'tableLegPulse'],
+  [/polsi nel tavolo|tavolo con stiramento dei polsi|bacino nel tavolo/i, 'tableHold'],
+  [/gatto e mucca da seduti/i, 'seatedCatCow'],
   [/^rotazione del braccio in panca laterale con ginocchio abbassato$/i, 'sidePlankCircle'],
   [/rotazioni della caviglia con il ginocchio sollevato/i, 'kneeLiftAnkle'],
   [/^oscillazione delle gambe da seduti$/i, 'seatedWipers'],

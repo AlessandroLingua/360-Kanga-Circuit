@@ -4,15 +4,16 @@ import { rows } from '../components/Preview';
 import { fmt } from '../components/ui';
 import { levelOk } from '../engine/fitness';
 import { HIIT, PILATES } from '../engine/library/fitness';
-import { YOGA } from '../engine/library/yoga';
-import { categoryOf, isPracticeType, PRACTICE_THUMB, YOGA_STYLE_OF } from '../engine/practice';
+import { disciplineOf, isPracticeType, PRACTICE_THUMB } from '../engine/practice';
 import type { Session } from '../engine/types';
+import { yogaPool, type YogaConfig } from '../engine/yoga';
 import { fill, useLang, useT } from '../i18n';
 import { pickRow } from '../i18n/labels';
 import { PRACTICE_LABEL } from '../i18n/practice';
 import { variantLabel } from '../i18n/variant';
 import { useStore, type AppState } from '../store/store';
 import { secondSelector } from './Practice';
+import { yogaPoolOf } from './PracticeSheets';
 import { currentType } from './practiceSession';
 
 const INSTR = { full: 'instrFull', default: 'instrStd', defaultSilence: 'instrLess', least: 'instrLeast' } as const;
@@ -21,8 +22,7 @@ const INSTR = { full: 'instrFull', default: 'instrStd', defaultSilence: 'instrLe
 function poolOf(s: AppState, session: Session) {
   const { dislikes } = s;
   if (session.discipline === 'yoga') {
-    const style = isPracticeType(session.variant) ? YOGA_STYLE_OF[session.variant as keyof typeof YOGA_STYLE_OF] : s.yoga.style;
-    return YOGA.filter((m) => m.level <= s.yoga.level && !dislikes.includes(m.id) && (m.styles ?? []).includes(style)).length;
+    return isPracticeType(session.variant) ? yogaPoolOf(s, session.variant).length : yogaPool({ style: s.yoga.style, level: s.yoga.level, dislikes }).length;
   }
   if (session.discipline === 'hiit') return HIIT.filter((m) => levelOk(m, s.hiit) && !dislikes.includes(m.id)).length;
   if (session.discipline === 'pilates') return PILATES.filter((m) => levelOk(m, s.pilates) && !dislikes.includes(m.id)).length;
@@ -45,7 +45,7 @@ export function PracticeIntro({ session, onBack, onStart }: { session: Session; 
   const minutes = Math.round(session.totalSeconds / 60);
   const pool = useMemo(() => poolOf(state, session), [state, session]);
   const list = useMemo(() => rows(session.segments), [session]);
-  const cat = isPracticeType(session.variant) ? categoryOf(session.variant) : session.discipline;
+  const cat = isPracticeType(session.variant) ? disciplineOf(session.variant) : session.discipline;
   const title = isPracticeType(session.variant) ? pickRow(PRACTICE_LABEL[session.variant].name, lang) : variantLabel(session.discipline, session.variant, lang);
 
   // the settings rows, as on the practice settings sheet
@@ -56,7 +56,9 @@ export function PracticeIntro({ session, onBack, onStart }: { session: Session; 
   }
   info.push([t('music'), t(`g_${state.audio.genre}`)]);
   if (cat === 'yoga' && session.discipline === 'yoga') {
-    info.push([t('explanation'), t(INSTR[state.yoga.instruction])], [t('level'), t(`level${state.yoga.level}`)], [t('pace'), t(`pace${state.yoga.pace}`)]);
+    // level and pace as generated: some practices clamp them (e.g. postnatal, chair, somatic)
+    const yc = (session.config ?? {}) as Partial<Pick<YogaConfig, 'level' | 'pace'>>;
+    info.push([t('explanation'), t(INSTR[state.yoga.instruction])], [t('level'), t(`level${yc.level ?? state.yoga.level}`)], [t('pace'), t(`pace${yc.pace ?? state.yoga.pace}`)]);
   } else if (session.discipline === 'pilates') {
     info.push([t('explanation'), t(INSTR[state.pilates.instruction])], [t('level'), t(`level${state.pilates.level}`)]);
   } else if (session.discipline === 'hiit') {

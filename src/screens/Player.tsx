@@ -6,7 +6,7 @@ import { FigureCanvas } from '../components/FigureCanvas';
 import { figureAt, getMove, indexAt, offsets, type FigureFrame } from '../engine/animate';
 import { moveName } from '../engine/cues';
 import { breathWords } from '../engine/mind';
-import type { Figure, MusicGenre, Session } from '../engine/types';
+import type { Figure, MusicGenre, Segment, Session } from '../engine/types';
 import { useLang, useT } from '../i18n';
 import { broadcastTv, startCast } from '../services/cast';
 import { clipFor } from '../services/clips';
@@ -311,7 +311,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
     const ph = sg.phase;
     if (ph === lastPhase.current) return;
     lastPhase.current = ph;
-    const label = phaseLabel(ph, lang);
+    const label = isOtherRest(sg) ? t('finalRest') : phaseLabel(ph, lang);
     if (label) showFlash(label);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx, ready, session, lang]);
@@ -442,7 +442,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
         <div className="pl-song">
           <span>
             <strong>{t(`g_${audio.genre}`)}</strong>
-            <small>{phaseLabel(seg.phase, lang) || variantLabel(session.discipline, session.variant, lang)}</small>
+            <small>{(isOtherRest(seg) ? t('finalRest') : phaseLabel(seg.phase, lang)) || variantLabel(session.discipline, session.variant, lang)}</small>
           </span>
           <button className="pl-circle" onClick={() => music.current?.nextTrack()} disabled={audio.genre === 'silent' || audio.genre === 'local'} aria-label={t('nextSong')} title={t('nextSong')}>
             <Icon name="skip" size={16} />
@@ -453,7 +453,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
       {/* bottom: current move · likes · exercise strip · timeline · transport */}
       <div className="pl-bottom">
         <div className="pl-now">
-          {move && move.id !== 'savasana' && (
+          {move && seg.kind !== 'savasana' && move.id !== 'savasana' && (
             <div className="pl-prefs">
               <button className={`pl-circle ${pref === 'like' ? 'on' : ''}`} onClick={() => (pref === 'like' ? clearPref(move.id) : likeMove(move.id))} title={t('likedNote')} aria-pressed={pref === 'like'}><Icon name="thumbUp" size={16} /></button>
               <button className={`pl-circle ${pref === 'dislike' ? 'on bad' : ''}`} onClick={() => (pref === 'dislike' ? clearPref(move.id) : dislikeMove(move.id))} title={t('dislikedNote')} aria-pressed={pref === 'dislike'}><Icon name="thumbDown" size={16} /></button>
@@ -564,6 +564,9 @@ function AudioVisual({ session, idx, se }: { session: Session; idx: number; se: 
   );
 }
 
+/** A final rest that is not savasana (standing, on the chair, sitting supported in pregnancy). */
+const isOtherRest = (sg: Segment) => sg.phase === 'savasana' && !!sg.moveId && sg.moveId !== 'savasana';
+
 function Summary({ session, active, early, startedAt, onDone }: { session: Session; active: number[]; early: boolean; startedAt: Date; onDone: () => void }) {
   const t = useT();
   const lang = useLang();
@@ -575,7 +578,7 @@ function Summary({ session, active, early, startedAt, onDone }: { session: Sessi
   const kcal = estimateCalories(session, active, weight);
   const minutes = Math.round((practised / 60) * 10) / 10;
   // only what was actually practised
-  const done = session.segments.filter((s, i) => active[i] > 3 && s.kind !== 'rest');
+  const done = session.segments.filter((s, i) => active[i] > 3 && s.kind !== 'rest' && s.kind !== 'savasana');
   const moves = [...new Set(done.map((s) => s.moveId).filter(Boolean) as string[])]
     .map(getMove)
     .filter((m) => m && m.id !== 'savasana') as NonNullable<ReturnType<typeof getMove>>[];

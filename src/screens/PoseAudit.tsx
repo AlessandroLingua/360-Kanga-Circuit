@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { HIIT, PILATES } from '../engine/library/fitness';
 import { YOGA } from '../engine/library/yoga';
 import { yawFor } from '../engine/facing';
-import { needsWall } from '../engine/animate';
+import { needsChair, needsWall } from '../engine/animate';
 import type { Move } from '../engine/types';
 
 /**
@@ -12,17 +12,19 @@ import type { Move } from '../engine/types';
  */
 export function PoseAudit() {
   const list = useMemo(() => {
+    const ids = new URLSearchParams(location.hash.split('?')[1] ?? '').get('ids')?.split(',');
+    // asked-for ids are shown even when another move shares their frames
+    const all = [...YOGA, ...PILATES, ...HIIT].filter((m) => !ids || ids.includes(m.id));
     const seen = new Set<string>();
     const out: Move[] = [];
-    for (const m of [...YOGA, ...PILATES, ...HIIT]) {
+    for (const m of all) {
       const k = JSON.stringify(m.frames);
       if (!seen.has(k)) {
         seen.add(k);
         out.push(m);
       }
     }
-    const ids = new URLSearchParams(location.hash.split('?')[1] ?? '').get('ids');
-    return ids ? out.filter((m) => ids.split(',').includes(m.id)) : out;
+    return out;
   }, []);
   const q = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const [page, setPage] = useState(Number(q.get('p') ?? 0));
@@ -70,7 +72,7 @@ function Cell({ m, frameIdx }: { m: Move; frameIdx?: number }) {
       t.setTransform(2, 0, 0, 2, 0, 0);
       [0, 60].forEach((orbit, i) => {
         t.clearRect(0, 0, half, h);
-        f3.drawFigure3D(t, fr, half, h, 'female', 0, 0.9, { yaw, orbit, wall: needsWall(m), barefoot: m.discipline !== 'hiit' });
+        f3.drawFigure3D(t, fr, half, h, 'female', 0, 0.9, { yaw, orbit, wall: needsWall(m), chair: needsChair(m), barefoot: m.discipline !== 'hiit' });
         ctx.drawImage(tmp, 0, 0, half * 2, h * 2, i * half, 0, half, h);
       });
       ctx.fillStyle = '#fff';
