@@ -109,7 +109,13 @@ function yogaOverrides(s: AppState, type: PracticeType): Partial<YogaConfig> {
   const mode = yogaModeOf(type);
   const caps = yogaCaps(type);
   const capped = { mode, pace: Math.min(s.yoga.pace, caps.pace) as Pace, level: Math.min(s.yoga.level, caps.level) as Level, savasanaMin: restMinutesOf(s.yoga, mode) };
-  if (type === 'wakeUp') return { ...capped, warmup: 'extended', warmupStep: Math.max(s.yoga.warmupStep ?? 2, 3) };
+  // Down Dog's wake-up yoga: a longer warm-up and a shorter cool-down than the plain vinyasa
+  // Down Dog's previous-version flows: the same vinyasa, shaped by what each one promises
+  if (type === 'cardioFlow') return { ...capped, pace: Math.max(capped.pace, 4) as Pace, level: Math.max(capped.level, 2) as Level };
+  if (type === 'flexFlow') return { ...capped, holdStep: Math.max(s.yoga.holdStep ?? 2, 4) };
+  if (type === 'quickFlow') return { ...capped, warmup: 'none', warmupStep: 0, cooldown: 'none', cooldownStep: 0 };
+  if (type === 'noWarmup') return { ...capped, warmup: 'none', warmupStep: 0 };
+  if (type === 'wakeUp') return { ...capped, warmup: 'extended', warmupStep: Math.max(s.yoga.warmupStep ?? 2, 3), cooldownStep: Math.min(s.yoga.cooldownStep ?? 2, 1) };
   return capped;
 }
 

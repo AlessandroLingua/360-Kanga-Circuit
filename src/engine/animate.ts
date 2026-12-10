@@ -177,7 +177,7 @@ export const isFloorPose = (f: Figure) => {
  */
 export const CAMERA = { orbit: 14, elev: 8 } as const;
 type Shot = { rel: number; elev: number; zoom: number; push?: number };
-const SHOTS: Record<'seated' | 'floor' | 'standing', Shot[]> = {
+const SHOTS: Record<'seated' | 'floor' | 'supine' | 'standing', Shot[]> = {
   seated: [
     { rel: 8, elev: 5, zoom: 1 }, // frontal, whole body
     { rel: 12, elev: 4, zoom: 0.62 }, // medium, waist up
@@ -185,23 +185,32 @@ const SHOTS: Record<'seated' | 'floor' | 'standing', Shot[]> = {
     { rel: 6, elev: 3, zoom: 0.5, push: 0.44 }, // close, easing in
   ],
   floor: [
-    { rel: 50, elev: 8, zoom: 1 }, // three-quarter on the head's side
+    { rel: 50, elev: 5, zoom: 1 }, // three-quarter on the head's side
     { rel: 30, elev: 2, zoom: 0.85 }, // low, at mat level
-    { rel: 80, elev: 6, zoom: 0.95 }, // side
+    { rel: 80, elev: 4, zoom: 0.95 }, // side
     { rel: 40, elev: 4, zoom: 0.68, push: 0.6 }, // medium, easing in
   ],
+  // lying on the back: from the side, as Down Dog films it — from the head's three-quarters, legs
+  // raised to the ceiling read as a trunk sitting up
+  supine: [
+    { rel: 78, elev: 7, zoom: 1 }, // side, whole body
+    { rel: 60, elev: 4, zoom: 0.85 }, // low three-quarter
+    { rel: 85, elev: 9, zoom: 0.95 }, // side, a little higher
+    { rel: 70, elev: 5, zoom: 0.72, push: 0.62 }, // medium, easing in
+  ],
   standing: [
-    { rel: 42, elev: 7, zoom: 1 }, // three-quarter, whole body
-    { rel: 30, elev: 5, zoom: 0.7 }, // medium
-    { rel: 8, elev: 6, zoom: 0.95 }, // frontal
-    { rel: 78, elev: 6, zoom: 0.95, push: 0.82 }, // side, easing in
+    // (Down Dog's camera stands at the hips and looks level: the wall meets the floor low in the frame)
+    { rel: 42, elev: 2, zoom: 1 }, // three-quarter, whole body
+    { rel: 30, elev: 1, zoom: 0.7 }, // medium
+    { rel: 8, elev: 2, zoom: 0.95 }, // frontal
+    { rel: 78, elev: 2, zoom: 0.95, push: 0.82 }, // side, easing in
   ],
 };
-const kindOf = (f: Figure): 'seated' | 'floor' | 'standing' => {
+const kindOf = (f: Figure): 'seated' | 'floor' | 'supine' | 'standing' => {
   if (!isFloorPose(f)) return 'standing';
-  // a low pose with the trunk upright (sitting, kneeling) vs lying / on all fours
+  // a low pose with the trunk upright (sitting, kneeling) vs lying on the back vs on all fours / the belly
   const t = ((((f[0] + 180) % 360) + 360) % 360) - 180;
-  return Math.abs(t) > 140 ? 'seated' : 'floor';
+  return Math.abs(t) > 140 ? 'seated' : t < -40 && t > -140 ? 'supine' : 'floor';
 };
 const toView = (sh: Shot, yaw: number, k: number) => ({
   // camera orbit 0 looks at a body turned 90° (facing the lens) from straight ahead
@@ -312,6 +321,9 @@ const CROUCH: Figure = [118, 135, 2, 0, 2, 0, 138, -22, 138, -22];
 const SIT_UP: Figure = [175, 175, 40, 80, 40, 80, 100, -60, 100, -60];
 /** Sitting with the knees up and the feet planted, hands on the mat behind: the way up from (or down to) a seat. */
 const KNEES_UP: Figure = [170, 172, -25, -25, -25, -25, 135, -35, 135, -35];
+/** Down dog and the standing fold: from the knees (or the belly) a yoga body tucks the toes, lifts the hips, walks the hands back to the feet and rolls up — never a squat. */
+const DOG: Figure = [...YOGA_BY_ID.downDog.frames[0]] as Figure;
+const FOLD: Figure = [...YOGA_BY_ID.uttanasana.frames[0]] as Figure;
 function handsOnFloor(f: Figure) {
   const s = skeleton(f);
   const floor = Math.max(...Object.values(s).map((p) => p.y));
@@ -432,10 +444,41 @@ function transitionPath(a: Figure, b: Figure): Figure[] {
   const [ground, gl] = la === 'stand' ? [b, lb] : [a, la];
   // a fold or a down dog keeps the pelvis high: rolling up to standing needs no crouch
   const sk = skeleton(ground);
-  if (gl === 'low' && Math.max(...Object.values(sk).map((p) => p.y)) - sk.hip.y >= 50) return [a, b];
+  if (gl === 'low' && Math.max(...Object.values(sk).map((p) => p.y)) - sk.hip.y >= 50) {
+    // from down dog (hips high, trunk and arms one slope) a class never tips straight up:
+    // to a lunge or warrior it lifts the leg (three-legged dog), steps the foot between the hands
+    // and rises; to standing on both feet it walks the hands back to the feet and rolls up from the fold
+    const dogLike = handsOnFloor(ground) && wrapDeg(ground[0]) > 25 && wrapDeg(ground[0]) < 70;
+    if (!dogLike) return [a, b];
+    const stand = la === 'stand' ? a : b;
+    let stops: Figure[];
+    if (Math.abs(wrapDeg(stand[6] - stand[8])) > 60) {
+      const fr = wrapDeg(stand[8] - 90) ** 2 < wrapDeg(stand[6] - 90) ** 2 ? 8 : 6;
+      const bk = fr === 8 ? 6 : 8;
+      // (a three-legged dog already has a leg up: it just steps)
+      const lifted = [ground[6], ground[8]].some((th) => th < -100);
+      const lift = [...ground];
+      lift[fr] = -150;
+      lift[fr + 1] = -150;
+      const step = [100, 110, 0, 0, 0, 0, 0, 0, 0, 0, ...stand.slice(10)];
+      step[fr] = 85;
+      step[fr + 1] = 0;
+      step[bk] = step[bk + 1] = -55;
+      stops = lifted ? [step] : [lift, step];
+    } else stops = [FOLD];
+    return la === 'stand' ? [a, ...stops.reverse(), b] : [a, ...stops, b];
+  }
+  // on hands and knees (or the belly), standing up goes the way a class does it: hips up to down dog,
+  // hands walk back to the feet, roll up through the fold (and the reverse to come down)
+  const kneesDown = (f: Figure) => { const s = skeleton(f); const fl = Math.max(...Object.values(s).map((p) => p.y)); return Math.max(fl - s.fKnee.y, fl - s.nKnee.y) < 10; };
+  if (gl === 'prone' || (gl === 'low' && handsOnFloor(ground) && kneesDown(ground) && Math.abs(turn(ground)) < 135)) {
+    const stops = gl === 'prone' ? [TABLE, DOG, FOLD] : [DOG, FOLD];
+    const coarse = la === 'stand' ? [a, ...stops.reverse(), b] : [a, ...stops, b];
+    return coarse.slice(1).reduce<Figure[]>((p, nxt) => [...p, ...handsOrder(p[p.length - 1], nxt).slice(1)], [a]);
+  }
   // sitting (trunk up or folded over the legs, thighs forward): bend the knees and plant the feet first, then roll onto them
   const seated = gl === 'low' && Math.abs(turn(ground)) > 100 && Math.abs(Math.abs(((((ground[6] + 180) % 360) + 360) % 360) - 180) - 90) < 45;
-  const stops = gl === 'supine' ? [SIT_UP, CROUCH] : gl === 'prone' ? [TABLE, CROUCH] : seated ? [KNEES_UP, CROUCH] : [CROUCH];
+  const stops = gl === 'supine' ? [SIT_UP, CROUCH] : seated ? [KNEES_UP, CROUCH] : [CROUCH];
   const coarse = la === 'stand' ? [a, ...stops.reverse(), b] : [a, ...stops, b];
   return coarse.filter((f, i) => i === 0 || f !== coarse[i - 1]).slice(1).reduce<Figure[]>((p, nxt) => [...p, ...handsOrder(p[p.length - 1], nxt).slice(1)], [a]);
 }
@@ -636,7 +679,9 @@ function planOf(session: Session, idx: number, v: { fr: Figure[]; yaw: number; c
     path = prevMove === 'px_stiramentoMattutino' ? [prevFig, feetDown, oneLegUp, start] : [prevFig, oneLegUp, start];
   }
   // (getting up from the floor through several stops takes a moment longer, as it does for a person)
-  const tr = path.length > 4 ? Math.min(4.2, seg.duration * 0.6) : path.length > 3 ? Math.min(3.2, seg.duration * 0.6) : path.length > 2 ? Math.min(2.8, seg.duration * 0.5) : Math.min(2.2, seg.duration * 0.35);
+  // (timed on Down Dog's videos: a change of exercise on the feet takes about a second and a half,
+  // getting up from the hands about two and a half; a person needs ~4 s to get up from lying or sitting, even into a short pose: those take most of it)
+  const tr = path.length > 4 ? Math.min(4.2, seg.duration * 0.85) : path.length > 3 ? Math.min(3.2, seg.duration * 0.75) : path.length > 2 ? Math.min(2.3, seg.duration * 0.5) : Math.min(1.7, seg.duration * 0.35);
   const at = path.indexOf(STAND);
   const w = path.slice(1).map((p, i) => span(path[i], p));
   const atK = at > 0 ? w.slice(0, at).reduce((x, y) => x + y, 0) / w.reduce((x, y) => x + y, 0) : 0;

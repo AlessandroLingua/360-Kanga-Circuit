@@ -67,7 +67,7 @@ const F: Record<string, Family> = {
   happyBaby: { from: ['happyBaby'], position: 'supine', focus: ['hipOpeners'], intensity: 1.2, level: 1, cue: c('Hold the feet, knees wide toward the armpits, rock gently.', 'Afferra i piedi, ginocchia larghe verso le ascelle, dondola piano.') },
   hipStretch: { from: ['pigeon'], position: 'seated', focus: ['hipOpeners', 'glutes'], intensity: 1.5, level: 1, sided: true, cue: c('Open the outer hip slowly, spine long.', 'Apri l\'esterno dell\'anca lentamente, colonna lunga.') },
   // back knee down under the hip, front leg straight with the heel on the mat, folding over it
-  halfSplit: { frames: [[70, 55, 0, 0, 0, 0, 0, -90, 60, 60]], from: ['lowLunge'], position: 'kneeling', focus: ['hamstrings', 'flexibility'], intensity: 1.8, level: 1, sided: true, cue: c('Back knee down, front leg straight, hips back over the knee; fold over the front leg.', 'Ginocchio dietro a terra, gamba davanti tesa, anche indietro sopra il ginocchio; piegati sulla gamba davanti.') },
+  halfSplit: { frames: [[75, 60, 5, 5, 5, 5, 0, -90, 65, 65]], from: ['lowLunge'], position: 'kneeling', focus: ['hamstrings', 'flexibility'], intensity: 1.8, level: 1, sided: true, cue: c('Back knee down, front leg straight, hips back over the knee; fold over the front leg.', 'Ginocchio dietro a terra, gamba davanti tesa, anche indietro sopra il ginocchio; piegati sulla gamba davanti.') },
   // lying on the back, one foot on the floor, the other ankle crossed over that knee
   figureFour: { frames: [[-90, -92, 90, 90, 90, 90, 165, 90, 135, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 52, -98]], from: ['pigeon'], position: 'supine', focus: ['hipOpeners', 'glutes'], intensity: 1.5, level: 1, sided: true, cue: c('On your back, ankle over the opposite knee, the foot flexed; let the knee open away from you.', 'Sulla schiena, caviglia sopra il ginocchio opposto, piede a martello; lascia aprire il ginocchio.') },
   lowLunge: { from: ['lowLunge'], position: 'kneeling', focus: ['hipFlexors', 'quads'], intensity: 1.8, level: 1, sided: true, cue: c('Back knee down, hips forward to stretch the front of the hip.', 'Ginocchio dietro a terra, anche avanti per allungare l\'anca.'), tags: ['knee'] },
@@ -85,7 +85,9 @@ const tabletop = YOGA_BY_ID.tableTop.frames[0];
 const feetDown = YOGA_BY_ID.yx_posizioneSupinaConGinocchiaPiegate.frames[0];
 const legsUp = F.supineTabletop.frames![0];
 const supineReach = [-90, -90, 180, 180, 180, 180, 180, 180, 180, 180];
-const curledReach = [-108, -126, 155, 158, 155, 158, 180, 180, 180, 180, 7];
+// legs straight up and the trunk curled: drawn with the trunk at -108 the solver rolled the body
+// onto the sacrum (trunk ~35° up, head dropping back); -96 lifts just the shoulder blades, chin tucked
+const curledReach = [-96, -130, 155, 158, 155, 158, 170, 170, 170, 170, 8];
 function sideLeg(angle: number, opening: number, shin = angle) {
   return [-90, -94, 78, 20, -135, 38, angle, shin, 94, 94, 0, opening, 1];
 }
@@ -132,7 +134,7 @@ const variations: Record<string, Family> = {
   'cucciolo di reso': { ...F.puppy, frames: [[60, 62, 88, 88, 88, 88, 0, -90, 0, -90, -4]] },
   'allungamento delle gambe': { ...F.stretch, sided: true, frames: [[-90, -90, 150, 150, 150, 150, 90, 90, 178, 178]] },
   'stiramento laterale': { ...F.mermaid, from: ['seatedSideBend'] },
-  'torsione con gambe estese da supini': { ...F.supineTwist, frames: [[-90, -98, 180, 180, 180, 180, 120, 120, 120, 120, 0, 0, 0, 0, 0, 72, 88]] },
+  'torsione con gambe estese da supini': { ...F.supineTwist, frames: [[-90, -98, -90, -90, -90, -90, 175, 175, 175, 175, 0, 0, 0, 0, 0, 100, 88]] },
   'rotazione del collo sulla pancia': { ...F.prone, frames: [neckRoll(-22, 8), neckRoll(0, 0), neckRoll(22, -8), neckRoll(0, 0)], cue: c('Keep the chest still and gently turn the head from side to side.', 'Tieni fermo il petto e gira dolcemente la testa da un lato all’altro.') },
   'preparazione posizione sul fianco': { ...F.sideLying, frames: [sideLeg(94, 0)] },
   'sollevamento e abbassamento sul fianco': { ...F.sideLying, frames: [sideLeg(94, 3), sideLeg(94, 66)] },
@@ -145,7 +147,7 @@ const variations: Record<string, Family> = {
   'curl da supini': { ...F.curl, frames: [feetDown, [-109, -123, 92, 92, 92, 92, ...feetDown.slice(6), 6]] },
   'curl da supini mani sulle cosce': { ...F.curl, frames: [[-90, -90, 125, 70, 125, 70, ...legsUp.slice(6)], [-109, -123, 120, 120, 120, 120, ...legsUp.slice(6), 6]] },
   'estensioni da supini': { ...F.curl, frames: [supineReach, curledReach] },
-  'estensioni alternate da supini': { ...F.curl, frames: [supineReach, [-106, -118, 154, 155, 178, 178, 180, 180, 180, 180, 6, 0, 0, 0, 0, 0, 0, 14], supineReach, [-106, -118, 178, 178, 154, 155, 180, 180, 180, 180, 6, 0, 0, 0, 0, 0, 0, -14]] },
+  'estensioni alternate da supini': { ...F.curl, frames: [supineReach, [-96, -128, 154, 155, 178, 178, 170, 170, 170, 170, 8, 0, 0, 0, 0, 0, 0, 14], supineReach, [-96, -128, 178, 178, 154, 155, 170, 170, 170, 170, 8, 0, 0, 0, 0, 0, 0, -14]] },
   'tocco del piede in tavolo da supini': { ...F.supineMove, sided: true, frames: [legsUp, [-90, -90, 88, 88, 88, 88, 180, 90, 139, 38]] },
   'sollevamento di una gamba da supini': { ...F.supineMove, sided: true, frames: [feetDown, [-90, -90, 88, 88, 88, 88, 154, 22, 180, 90]] },
   'calci con una gamba da supini': { ...F.supineMove, sided: true, frames: [[-90, -90, 88, 88, 88, 88, 90, 90, 90, 90], [-90, -90, 88, 88, 88, 88, 90, 90, 175, 175]] },

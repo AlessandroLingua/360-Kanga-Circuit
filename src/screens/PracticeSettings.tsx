@@ -260,11 +260,6 @@ function MeditationBody({ type, cfg, set, audio, setAudio }: AudioProps & { type
           <Choices<BreathPattern> value={cfg.pattern} options={(['box', '478', 'coherent', 'calm'] as const).map((v) => ({ v, label: t(`p_${v}`) }))} onChange={(v) => set({ pattern: v })} cols={2} />
         </Panel>
       )}
-      {type === 'medTimer' && (
-        <Panel icon="alarm" title={t('bell')}>
-          <RangeSlider label={t('bell')} value={cfg.bellMinutes} min={0} max={15} step={1} onChange={(v) => set({ bellMinutes: v })} format={(v) => (v ? `${v} ${t('minutesShort')}` : t('noneF'))} minLabel={t('noneF')} maxLabel={`15 ${t('minutesShort')}`} />
-        </Panel>
-      )}
       {(usesTheme(type as never) || type === 'medWalking') && (
         <>
           <Panel icon="list" title={t('guidanceProp')}>

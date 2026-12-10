@@ -40,6 +40,10 @@ const P = [114, 110, 0, 0, 0, 0, -66, -66, -66, -66]; // high plank
 const FP = [99, 99, 0, 90, 0, 90, -80, -80, -80, -80]; // forearm plank
 const SP = [114, 110, 180, 180, 0, 0, -66, -66, -66, -66]; // side plank, top arm up (faces the camera)
 const FK = [110, 106, 0, 90, 0, 90, -70, -150, -70, -150]; // forearm plank on the knees
+// side planks on the forearm (faces the camera: the forearm lies on the mat, out from the shoulder),
+// on the feet or on the bottom knee with the shins bent back behind the body (figure[14] < 0)
+const FSP = [110, 106, 180, 180, 0, 90, -70, -70, -70, -70];
+const KSP = [106, 104, 180, 180, 0, 90, -75, -75, -75, -75, 0, 0, 0, 0, -95];
 const RF = [-113, -122, 0, 0, 0, 0, 67, 67, 67, 67]; // face-up (reverse) plank
 const SQ = [140, 150, 90, 90, 90, 90, 85, -10, 85, -10]; // bottom of a squat
 const TK = [180, 180, 15, 45, 15, 45, 0, -90, 0, -90]; // tall kneeling, hands on the hips
@@ -103,6 +107,8 @@ const FAMILIES: Record<string, Family> = {
   punch: { frames: [[176, 178, 88, 90, 20, 150, 22, -10, 10, -16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], [176, 178, 20, 150, 88, 90, 22, -10, 10, -16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]], from: [], position: 'standing', focus: ['shoulders', 'armStrength', 'core'], intensity: 3.8, met: 6, level: 1, cue: c('Soft knees, fists by the chin, punch fast and pull back just as quickly.', 'Ginocchia morbide, pugni al mento, colpisci veloce e richiama altrettanto rapido.') },
   calf: { from: ['tadasana', 'urdhvaHastasana'], position: 'standing', focus: ['legStrength', 'balance'], intensity: 2.8, met: 4, level: 1, cue: c('Rise onto the balls of the feet, pause at the top and lower slowly.', 'Sali sulle punte, fermati in alto e scendi lentamente.') },
   balance: { from: ['tadasana', 'warrior3'], position: 'standing', focus: ['balance', 'glutes', 'hamstrings'], intensity: 3.3, met: 4.5, level: 2, cue: c('Find a steady point to look at, hinge on one leg and keep the hips level.', 'Fissa un punto, inclinati su una gamba e tieni le anche allineate.') },
+  // squat with the hands planted, then a hop that kicks both heels up behind, hips over the hands
+  bunnyKick: { frames: [[109, 117, 0, 0, 0, 0, 103, -22, 103, -22, 0, 0, 0, 19, 8], [70, 85, 0, 0, 0, 0, -20, -110, -20, -110]], from: [], position: 'armBalance', focus: ['core', 'armStrength', 'legStrength'], intensity: 4.5, met: 7, level: 2, cue: c('Squat with the hands planted under the shoulders, then hop the hips up and kick the heels toward the glutes. Land softly back in the squat.', 'Accovacciati con le mani a terra sotto le spalle, poi salta portando le anche in alto e i talloni verso i glutei. Atterra morbido di nuovo nello squat.'), tags: ['jump', 'wrist'] },
   kick: { from: ['tadasana', 'highKnees'], position: 'standing', focus: ['legStrength', 'core', 'hipFlexors'], intensity: 3.8, met: 6, level: 1, cue: c('Stand tall, kick with control and bring the leg back without leaning.', 'Busto alto, calcia con controllo e riporta la gamba senza inclinarti.') },
   legLiftStanding: { from: ['tadasana', 'tree'], position: 'standing', focus: ['glutes', 'balance'], intensity: 3, met: 4, level: 1, cue: c('Shift weight to the standing leg and lift the other leg without tipping the torso.', 'Sposta il peso sulla gamba d\'appoggio e solleva l\'altra senza inclinare il busto.') },
   squat: { from: ['squat'], position: 'standing', focus: ['legStrength', 'glutes', 'quads'], intensity: 3.6, met: 5, level: 1, cue: c('Feet hip-width, hips back and down, chest up, drive through the heels to stand.', 'Piedi alla larghezza delle anche, anche indietro e giù, petto alto, spingi sui talloni per risalire.') },
@@ -131,6 +137,15 @@ const FAMILIES: Record<string, Family> = {
   alternatingPlankReach: { frames: [[114,110,0,0,0,0,-66,-66,-66,-66], [114,110,0,0,92,92,-66,-66,-66,-66], [114,110,0,0,0,0,-66,-66,-66,-66], [114,110,92,92,0,0,-66,-66,-66,-66]], from: [], position: 'armBalance', focus: ['core', 'balance'], intensity: 3.5, met: 5, level: 2, tags: ['wrist'], cue: c('In plank, reach one arm forward and switch hands, keeping the hips level.', 'Dal plank, allunga un braccio in avanti e alterna i lati tenendo fermo il bacino.') },
   straightLegDrops: { frames: [[-105,-116,88,88,88,88,172,172,172,172], [-105,-116,88,88,88,88,139,139,139,139], [-105,-116,88,88,88,88,103,103,103,103]], from: [], position: 'supine', focus: ['core', 'hipFlexors'], intensity: 3.8, met: 4.5, level: 2, cue: c('Press the lower back into the floor and move the legs only as low as you can control.', 'Tieni la zona lombare sul tappetino e abbassa le gambe solo fin dove riesci a controllarle.') },
   kneePlank: { frames: [[125, 121, 0, 0, 0, 0, -55, -119, -55, -119], [115, 111, -60, 0, -60, 0, -65, -124, -65, -124]], from: ['tableTop', 'plank'], position: 'kneeling', focus: ['core', 'shoulders'], intensity: 3, met: 4, level: 1, cue: c('Knees down, hips in line, belly drawn in and shoulders stable.', 'Ginocchia a terra, anche in linea, pancia dentro e spalle stabili.'), tags: ['wrist'] },
+  // the same side planks on the forearm, on the feet (fsp) or on the bottom knee (ksp): no wrist load
+  fspHold: { frames: [FSP], facing: 90, from: [], position: 'armBalance', focus: ['core', 'shoulders', 'twists'], intensity: 3.8, met: 4.5, level: 2, cue: c('Stack the hips, lift them high and keep the supporting shoulder strong.', 'Anche sovrapposte, sollevale in alto e tieni forte la spalla d\'appoggio.') },
+  fspDip: { frames: [FSP, [116, 112, 180, 180, 0, 90, -78, -78, -78, -78]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'twists'], intensity: 3.8, met: 4.8, level: 2, cue: c('In side plank, lower the hips towards the mat and lift them high again.', 'In plank laterale, abbassa il bacino verso il tappetino e risollevalo in alto.') },
+  fspReach: { frames: [FSP, [104, 100, 60, 60, 0, 90, -70, -70, -70, -70]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'twists', 'shoulders'], intensity: 3.8, met: 4.8, level: 2, cue: c('In side plank, sweep the top arm under the body, then open it back to the sky.', 'In plank laterale, porta il braccio di sopra sotto il corpo, poi riaprilo verso il cielo.') },
+  kspDip: { frames: [KSP, [113, 110, 180, 180, 0, 90, -80, -80, -80, -80, 0, 0, 0, 0, -95]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'twists'], intensity: 3, met: 4, level: 1, cue: c('In side plank, lower the hips towards the mat and lift them high again.', 'In plank laterale, abbassa il bacino verso il tappetino e risollevalo in alto.'), tags: ['knee'] },
+  // (the top knee stays down with the other: lifting it toward the elbow tipped the body off the forearm)
+  kspCrunch: { frames: [KSP, [106, 104, 150, 30, 0, 90, -75, -75, -75, -75, 0, 0, 0, 0, -95]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'twists'], intensity: 3.2, met: 4.2, level: 1, cue: c('In side plank, hand behind the head, crunch the top elbow down toward the hip, then reach long again.', 'In plank laterale, mano dietro la testa, porta il gomito di sopra verso l\'anca, poi torna ad allungarti.'), tags: ['knee'] },
+  kspReach: { frames: [KSP, [100, 98, 60, 60, 0, 90, -75, -75, -75, -75, 0, 0, 0, 0, -95]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'twists', 'shoulders'], intensity: 3, met: 4, level: 1, cue: c('In side plank, sweep the top arm under the body, then open it back to the sky.', 'In plank laterale, porta il braccio di sopra sotto il corpo, poi riaprilo verso il cielo.'), tags: ['knee'] },
+  kspLeg: { frames: [KSP, [106, 104, 180, 180, 0, 90, -75, -75, -105, -105, 0, 0, 0, 0, -95]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'glutes'], intensity: 3.2, met: 4.2, level: 1, cue: c('In side plank, lift the top leg long and lower it with control.', 'In plank laterale, solleva la gamba di sopra lunga e abbassala con controllo.'), tags: ['knee'] },
   sidePlank: { from: ['sidePlank'], position: 'armBalance', focus: ['core', 'shoulders', 'twists'], intensity: 4, met: 5, level: 2, cue: c('Stack the hips, lift them high and keep the supporting shoulder strong.', 'Anche sovrapposte, sollevale in alto e tieni forte la spalla d\'appoggio.') },
   climber: { from: ['mountainClimbers'], position: 'armBalance', focus: ['core', 'armStrength', 'hipFlexors'], intensity: 4.8, met: 8, level: 2, cue: c('From plank, drive the knees toward the chest one at a time, hips low.', 'Dal plank, porta le ginocchia al petto alternandole, anche basse.'), tags: ['wrist'] },
   bear: { from: ['tableTop', 'mountainClimbers'], position: 'kneeling', focus: ['core', 'shoulders', 'quads'], intensity: 4, met: 6, level: 2, cue: c('Knees hovering just off the floor, back flat; move without letting the hips rise.', 'Ginocchia sollevate di poco dal pavimento, schiena piatta; muoviti senza alzare le anche.'), tags: ['wrist'] },
@@ -162,9 +177,9 @@ const FAMILIES: Record<string, Family> = {
   commando: { frames: [P, FP], from: [], position: 'armBalance', focus: ['core', 'armStrength', 'shoulders'], intensity: 4.5, met: 7, level: 2, cue: c('Lower from the hands to the forearms one arm at a time, then press back up; hips stay level.', 'Scendi dalle mani agli avambracci un braccio alla volta, poi risali; il bacino resta fermo.'), tags: ['wrist'] },
   plankRoll: { frames: [P, SP], from: [], position: 'armBalance', focus: ['core', 'twists', 'shoulders'], intensity: 4.3, met: 6, level: 2, cue: c('From plank, turn onto one hand into a side plank, top arm reaching up, then back to plank.', 'Dalla plank, ruota su una mano in plank laterale con il braccio in alto, poi torna in plank.'), tags: ['wrist'] },
   spDip: { frames: [SP, [124, 116, 180, 180, 0, 0, -74, -74, -74, -74]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'twists'], intensity: 4, met: 5, level: 2, cue: c('In side plank, lower the hips towards the mat and lift them high again.', 'In plank laterale, abbassa il bacino verso il tappetino e risollevalo in alto.'), tags: ['wrist'] },
-  spCrunch: { frames: [SP, [114, 110, 150, 30, 0, 0, 20, -60, -66, -66]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'twists'], intensity: 4.2, met: 5.5, level: 2, cue: c('In side plank, draw the top knee and elbow together, then reach long again.', 'In plank laterale, avvicina ginocchio e gomito di sopra, poi torna ad allungarti.'), tags: ['wrist'] },
+  spCrunch: { frames: [SP, [114, 110, 150, 30, 0, 0, -66, -66, -66, -66]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'twists'], intensity: 4.2, met: 5.5, level: 2, cue: c('In side plank, hand behind the head, crunch the top elbow down toward the hip, then reach long again.', 'In plank laterale, mano dietro la testa, porta il gomito di sopra verso l\'anca, poi torna ad allungarti.'), tags: ['wrist'] },
   spReach: { frames: [SP, [106, 102, 60, 60, 0, 0, -66, -66, -66, -66]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'twists', 'shoulders'], intensity: 4, met: 5, level: 2, cue: c('In side plank, sweep the top arm under the body, then open it back to the sky.', 'In plank laterale, porta il braccio di sopra sotto il corpo, poi riaprilo verso il cielo.'), tags: ['wrist'] },
-  spLeg: { frames: [SP, [114, 110, 180, 180, 0, 0, -66, -66, -42, -42]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'glutes'], intensity: 4.2, met: 5.5, level: 2, cue: c('In side plank, lift the top leg long and lower it with control.', 'In plank laterale, solleva la gamba di sopra lunga e abbassala con controllo.'), tags: ['wrist'] },
+  spLeg: { frames: [SP, [114, 110, 180, 180, 0, 0, -66, -66, -100, -100]], facing: 90, from: [], position: 'armBalance', focus: ['core', 'glutes'], intensity: 4.2, met: 5.5, level: 2, cue: c('In side plank, lift the top leg long and lower it with control.', 'In plank laterale, solleva la gamba di sopra lunga e abbassala con controllo.'), tags: ['wrist'] },
   fpJack: { frames: [FP, w(FP, { 13: 16, 14: 16 })], from: [], position: 'armBalance', focus: ['core', 'shoulders'], intensity: 4, met: 6, level: 2, cue: c('On the forearms, step or hop the feet wide and back in, hips level.', 'Sugli avambracci, porta i piedi larghi e di nuovo vicini, bacino in linea.') },
   fpLeg: { frames: [FP, [99, 99, 0, 90, 0, 90, -80, -80, -98, -98]], from: [], position: 'armBalance', focus: ['core', 'glutes'], intensity: 4, met: 5.5, level: 2, cue: c('On the forearms, lift one leg long behind you, then switch.', 'Sugli avambracci, solleva una gamba lunga dietro di te, poi alterna.') },
   fpArm: { frames: [FP, [99, 99, 0, 90, 90, 90, -80, -80, -80, -80]], from: [], position: 'armBalance', focus: ['core', 'shoulders'], intensity: 4, met: 5.5, level: 2, cue: c('On the forearms, reach one arm forward without rocking the hips, then switch.', "Sugli avambracci, allunga un braccio in avanti senza muovere il bacino, poi alterna.") },
@@ -187,12 +202,45 @@ const FAMILIES: Record<string, Family> = {
   breathBend: { frames: [[188, 192, 176, 176, 180, 180, 0, 0, 0, 0], [18, 6, -22, 4, -22, 4, 14, -14, 14, -14, 8]], from: [], position: 'standing', focus: ['hamstrings', 'shoulders'], intensity: 1.8, met: 2.6, level: 1, cue: c('Inhale and reach the arms up, exhale and fold forward; move with the breath.', 'Inspira e porta le braccia in alto, espira e piegati in avanti; muoviti con il respiro.') },
   hipCircles: { frames: [[178, 180, 15, 45, 15, 45, 5, 5, 5, 5], [180, 180, 15, 45, 15, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25], [182, 180, 15, 45, 15, 45, -5, -5, -5, -5], [180, 180, 15, 45, 15, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -25]], from: [], position: 'standing', focus: ['hipOpeners', 'lowerBack'], intensity: 1.5, met: 2.5, level: 1, cue: c('Hands on the hips, knees soft, draw big slow circles with the pelvis.', 'Mani sui fianchi, ginocchia morbide, disegna grandi cerchi lenti con il bacino.') },
   bentFly: { frames: [[100, 100, 0, 0, 0, 0, 10, -5, 10, -5], [100, 100, 0, 0, 0, 0, 10, -5, 10, -5, 0, 0, 0, 0, 0, 0, 85]], from: [], position: 'standing', focus: ['shoulders', 'neckUpperBack'], intensity: 2.8, met: 3.8, level: 1, cue: c('Hinged forward with a flat back, open the arms out to a T and lower them slowly.', 'Inclinato in avanti con la schiena piatta, apri le braccia a T e abbassale lentamente.') },
+  // Down Dog: frog kicks lie face down, knees wide and heels together, lifting the thighs
+  proneFrog: { frames: [[92, 95, 92, 92, 92, 92, -90, 180, -90, 180, 0, 0, 0, 35, 0], [93, 96, 92, 92, 92, 92, -76, 175, -76, 175, 0, 0, 0, 35, 0]], from: [], position: 'prone', focus: ['glutes', 'hamstrings'], intensity: 3, met: 4, level: 1, cue: c('Lie face down with the head on the hands, knees wide and heels together; squeeze the glutes to lift the thighs.', 'A pancia in giù con la testa sulle mani, ginocchia larghe e talloni uniti; stringi i glutei per sollevare le cosce.') },
+  // lying on the back in a figure four, the standing foot lifts off the floor and lowers
+  fig4Lift: { frames: [[-90, -92, 90, 90, 90, 90, 165, 90, 135, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 52, -98], [-90, -92, 90, 90, 90, 90, 195, 115, 170, 85, 0, 0, 0, 0, 0, 0, 0, 0, 0, 52, -98]], from: [], position: 'supine', focus: ['glutes', 'hipOpeners', 'core'], intensity: 2.6, met: 3.5, level: 1, cue: c('On your back, cross one ankle over the opposite knee; lift the bottom foot off the floor and lower it with control.', 'Sulla schiena, incrocia una caviglia sul ginocchio opposto; solleva il piede di sotto da terra e riabbassalo con controllo.') },
+  // standing hinge, upper arms held back by the ribs, forearms press back to straight
+  tricepKick: { frames: [[100, 100, -60, 10, -60, 10, 10, -5, 10, -5], [100, 100, -80, -80, -80, -80, 10, -5, 10, -5]], from: [], position: 'standing', focus: ['armStrength', 'shoulders'], intensity: 2.8, met: 3.8, level: 1, cue: c('Hinge forward with a flat back, elbows by the ribs; press the hands back until the arms are straight.', 'Inclinati in avanti con la schiena piatta, gomiti vicino alle costole; spingi le mani indietro fino a distendere le braccia.') },
+  // lying on the back, knees bent: the elbows press into the floor to lift the chest
+  supinePress: { frames: [[-92, -90, 88, 180, 88, 180, 135, 45, 135, 45], [-80, -76, 92, 175, 92, 175, 135, 45, 135, 45]], from: [], position: 'supine', focus: ['neckUpperBack', 'shoulders'], intensity: 2.4, met: 3.2, level: 1, cue: c('On your back with the knees bent, press the elbows into the floor to lift the chest, then lower slowly.', 'Sulla schiena con le ginocchia piegate, spingi i gomiti a terra per sollevare il petto, poi scendi lentamente.') },
   slam: { from: ['squat', 'urdhvaHastasana'], position: 'standing', focus: ['legStrength', 'shoulders', 'core'], intensity: 4.5, met: 7.5, level: 2, cue: c('Reach tall, then drive down powerfully into a squat, and rise again.', 'Allungati verso l\'alto, poi scendi con forza in squat e risali.') },
 };
 
 /** Names whose movement is specific: checked before every other rule, stretches included. */
 const SPECIFIC: [RegExp, string][] = [
   // side planks first: "forearm knee side plank …" is a side plank, not a forearm plank
+  [/knee side plank (hip )?dips?/i, 'kspDip'],
+  [/knee side plank crunch|side knee plank crunch/i, 'kspCrunch'],
+  [/knee side plank reach ?throughs?/i, 'kspReach'],
+  [/knee side plank (leg lifts?|extensions?)/i, 'kspLeg'],
+  [/forearm side plank (hip )?(dips?|lifts)/i, 'fspDip'],
+  // matched to the Down Dog exercise pictures: these lie, sit or kneel where the name could mislead
+  [/^frogger/i, 'sumo'],
+  [/kickthroughs?/i, 'bear'],
+  [/frog kick/i, 'proneFrog'],
+  [/figure four leg lift/i, 'fig4Lift'],
+  [/cross leg raise|crossing leg lift|seated leg lift knee in|seated single leg hold/i, 'seatedLegRaise'],
+  [/^criss cross$/i, 'kneeCross'],
+  [/^cross reaches$/i, 'twistCrunch'],
+  [/^(forward|backward) pulses$|walnut/i, 'arms'],
+  [/^wide toe touch$/i, 'wideFoldTwist'],
+  [/^toe touch sweep$/i, 'breathBend'],
+  [/tricep (push ?togethers|pushbacks)/i, 'tricepKick'],
+  [/tricep (shoulder tap|figure four)/i, 'dip'],
+  [/supine (lat pressup|push ?ups)/i, 'supinePress'],
+  [/hamstring curl|straight leg (circles|to kick)/i, 'quadruped'],
+  [/^kick backs$/i, 'standKickback'],
+  [/straight leg supine kicks|^chest raises$/i, 'superman'],
+  [/seated ankle touch/i, 'boat'],
+  [/forearm side plank reach ?throughs?/i, 'fspReach'],
+  [/forearm side plank( hold)?$/i, 'fspHold'],
   [/side (knee )?plank (hip )?dips?|side plank lifts/i, 'spDip'],
   [/side (knee )?plank crunch|side knee plank crunch/i, 'spCrunch'],
   [/side plank reach ?throughs?/i, 'spReach'],
@@ -327,7 +375,8 @@ const RULES: [RegExp, string][] = [
   [/butt kick/i, 'buttKick'],
   [/high knee|jog|run(ner)?s?\b|march|skip|sprint|quick feet|fast feet|shuffle|jump rope|boxer|power skip|knee pump|knee drive|wild things/i, 'run'],
   [/airplane|single leg (balance|deadlift|windmill)|deadlift|balance|hinge/i, 'balance'],
-  [/kick|front kick|bunny|knee to elbow|knee up/i, 'kick'],
+  [/bunny/i, 'bunnyKick'],
+  [/kick|front kick|knee to elbow|knee up/i, 'kick'],
   [/standing leg lift|leg lift|leg circles|leg swing|pendulum|straight leg|leg raise/i, 'legLiftStanding'],
   [/calf raise|calf/i, 'calf'],
   [/punch|slams/i, 'punch'],
@@ -352,6 +401,21 @@ const STRETCH_RULES: [RegExp, string][] = [
   [/knee hug|single knee hug/i, 'stretchKnees'],
   [/seated|da seduti/i, 'stretchSeated'],
   [/neck|shoulder|tricep|bicep|chest|opener|stretch|bend|halfway lift|standing$/i, 'stretchUpper'],
+];
+
+/**
+ * Exercises whose family moves the body the right way but whose family cue would describe
+ * another exercise: the cue of the family that does match (already recorded), or one of their own.
+ */
+const CUE_RULES: [RegExp, string | L10n][] = [
+  [/layer bend/i, 'stretchSide'],
+  [/leg lift knee to elbow/i, 'kneeCross'],
+  [/^pendulum swings$/i, 'legLiftStanding'],
+  [/boxer shuffle|side step punches/i, 'punch'],
+  [/^jump ropes$/i, c('Small quick hops on the balls of the feet, wrists turning as if swinging a rope.', 'Piccoli saltelli veloci sulle punte, polsi che girano come se facessi girare la corda.')],
+  [/^(fast foot shuffle|quick feet|fast toe taps|toe touch shuffle)$/i, c('Stay low and light on the balls of the feet and move them as fast as you can.', 'Resta basso e leggero sulle punte dei piedi e muovili più veloce che puoi.')],
+  [/^single leg hops$/i, c('Hop lightly on one foot, knee soft, then switch.', 'Saltella leggero su un piede, ginocchio morbido, poi cambia.')],
+  [/^power skips$/i, c('Skip forward driving one knee up and swinging the opposite arm, push off powerfully.', 'Saltella in avanti spingendo un ginocchio in alto e slanciando il braccio opposto, con una spinta potente.')],
 ];
 
 const slug = (s: string) => 'x_' + s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, ' ').trim().split(' ').map((w, i) => (i ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase())).join('');
@@ -398,7 +462,7 @@ export function buildHiitCatalog(lookup: (id: string) => Move | undefined, exist
       const away = (f: number[]) => f.slice(0, 10).reduce((sum, x, i) => sum + Math.abs(((((x - [180, 180, 0, 0, 0, 0, 0, 0, 0, 0][i]) % 360) + 540) % 360) - 180), 0);
       // lying down, a single template's frames run start → lift (a bridge: hips down, then up);
       // planks and all-fours families open on the hold itself
-      const lifts = (fam.position === 'supine' || fam.position === 'prone') && tpl.length === 1;
+      const lifts = ((fam.position === 'supine' || fam.position === 'prone') && tpl.length === 1) || fam === FAMILIES.seatedLegRaise;
       frames = [fam.position === 'standing' ? frames.reduce((a, b) => (away(b) > away(a) ? b : a)) : lifts ? frames[frames.length - 1] : frames[0]];
     }
     const tags = new Set(fam.tags ?? []);
@@ -420,14 +484,19 @@ export function buildHiitCatalog(lookup: (id: string) => Move | undefined, exist
     }
     if (hold) intensity -= 0.3;
     if (/lunge|kneel|knee down|knee plank|knee push/.test(s)) tags.add('knee');
-    if (/push|plank(?!.*forearm)|bear|crab|dip|walkout|burpee|commando|mountain/.test(s) && !/forearm/.test(s)) tags.add('wrist');
+    // (the knee side planks are drawn on the forearm too)
+    if (/push|plank(?!.*forearm)|bear|crab|dip|walkout|burpee|commando|mountain/.test(s) && !/forearm|knee side plank/.test(s)) tags.add('wrist');
     if (fam.facing) CATALOG_FACING.add(slug(en));
+    // (knee push-ups: the knee push-up cue, not the knee plank hold's)
+    const rule = CUE_RULES.find(([re]) => re.test(en))?.[1] ?? (fam === FAMILIES.kneePlank && /push ?-?ups?|press-ups/i.test(en) ? 'kneePushup' : undefined);
+    // (the Hundred keeps the Pilates cue: head up, arms pumping, breathe in for five and out for five)
+    const cue = /hundreds$/i.test(en) ? lookup('hundred')?.cue ?? fam.cue : typeof rule === 'string' ? FAMILIES[rule].cue : rule ?? fam.cue;
     out.push({
       id: slug(en),
       discipline: 'hiit',
       name,
-      cue: fam.cue,
-      short: fam.cue,
+      cue,
+      short: cue,
       position: /kneeling|knee (down|plank)|knee push/.test(s) && fam.position === 'armBalance' ? 'kneeling' : fam.position,
       level: Math.min(5, Math.max(1, level)) as Move['level'],
       intensity: Math.max(1, Math.min(5, Math.round(intensity * 10) / 10)),

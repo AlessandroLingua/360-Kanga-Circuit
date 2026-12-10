@@ -156,7 +156,8 @@ console.log(many > few * 2 ? `ok   guidance proportion ${few} → ${many} cues` 
   }
   for (const type of modeTypes) {
     const a1 = buildPractice(state(type, 30, 3), 1), a2 = buildPractice(state(type, 30, 3), 2);
-    if (sig(a1) === sig(a2) && type !== 'chairYoga') { fail++; console.log(`FAIL variety ${type}`); }
+    // Hot 26 is the same series every time by design
+    if (sig(a1) === sig(a2) && type !== 'chairYoga' && type !== 'hot26') { fail++; console.log(`FAIL variety ${type}`); }
   }
   console.log(`ok   ${modeTypes.length} practice modes × 7 durations × 5 levels (${sessions} sessions): exact length, safe poses, deterministic`);
   // short practices with a long final rest still last exactly what was asked

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_FITNESS, type FitnessConfig } from '../engine/fitness';
 import { DEFAULT_MEDITATION, type MeditationConfig } from '../engine/mind';
-import { DEFAULT_MIX, type Constraints, type MixValues, type PracticeType } from '../engine/practice';
+import { DEFAULT_MIX, isPracticeType, type Constraints, type MixValues, type PracticeType } from '../engine/practice';
 import type { MedThemeChoice } from '../engine/themes';
 import type { FigureModel } from '../engine/figure';
 import type { Discipline, Lang, MusicGenre, Session } from '../engine/types';
@@ -110,6 +110,8 @@ function load(): AppState {
         audio: { ...base.audio, ...s.audio },
         goals: { ...base.goals, ...s.goals },
         practice: { ...base.practice, ...s.practice },
+        // a practice that no longer exists (e.g. removed to match Down Dog's catalog) falls back to the default
+        ...(s.practice?.type && !isPracticeType(s.practice.type) ? { practice: { ...base.practice, ...s.practice, type: base.practice.type } } : {}),
         challenge: { ...base.challenge, ...s.challenge },
         reminders: { ...base.reminders, ...s.reminders },
         settingsAt: s.settingsAt ?? s.updatedAt ?? 0,

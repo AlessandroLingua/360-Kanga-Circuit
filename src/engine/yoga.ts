@@ -94,10 +94,55 @@ const MODE_SPLIT: Partial<Record<YogaMode, Record<Phase, number>>> = {
   somatic: { centering: 0.08, warmup: 0.12, salutations: 0, standing: 0, floor: 0.68, cooldown: 0.12 },
   standing: { centering: 0.05, warmup: 0.15, salutations: 0.1, standing: 0.55, floor: 0, cooldown: 0.15 },
   chair: { centering: 0.06, warmup: 0.2, salutations: 0, standing: 0, floor: 0.6, cooldown: 0.14 },
+  hot26: { centering: 0.03, warmup: 0, salutations: 0, standing: 0.5, floor: 0.47, cooldown: 0 },
 };
+
+/**
+ * Hot 26: always the same series, each pose twice (the second set shorter) — standing poses first,
+ * then the floor, with a short rest lying down between floor poses, closing with a seated breath.
+ */
+const HOT26_STANDING = ['yx_stiramentoLateraleInPiedi', 'chair', 'eagle', 'yx_ginocchioSollevato', 'dancer', 'warrior3', 'prasarita', 'triangle', 'pyramid', 'tree'];
+const HOT26_FLOOR = ['kneesToChest', 'cobra', 'locust', 'yx_locustaConBacinoSollevato', 'bow', 'saddle', 'child', 'camel', 'yx_posizioneDelBambinoConBracciaLungoIFianchi', 'headToKnee', 'seatedTwist'];
+
+function hot26Sequence(b: Builder) {
+  const set = (id: string, phase: Phase, second: boolean) => {
+    const m = YOGA_BY_ID[id];
+    if (!m) return;
+    const d = b.breath * (second ? 4 : 6);
+    if (m.bilateral) {
+      b.add(m, d, phase, { side: 'right' });
+      b.add(m, d, phase, { side: 'left', pre: ph('repeatOther', b.cfg.lang) });
+    } else b.add(m, d, phase);
+  };
+  // a breath of rest between the two sets: standing in mountain, on the floor lying down (or in child's pose when kneeling)
+  const pause = (id: string, phase: Phase) => {
+    const kneel = YOGA_BY_ID[id]?.position === 'kneeling';
+    const r = phase === 'standing' ? 'tadasana' : kneel ? 'child' : 'savasana';
+    if (r !== id) b.add(r, b.breath * 2, phase, { flex: false });
+  };
+  for (const id of HOT26_STANDING) {
+    set(id, 'standing', false);
+    pause(id, 'standing');
+    set(id, 'standing', true);
+  }
+  b.add('savasana', b.breath * 8, 'floor');
+  HOT26_FLOOR.forEach((id, i) => {
+    set(id, 'floor', false);
+    pause(id, 'floor');
+    set(id, 'floor', true);
+    // a short rest on the back between floor poses (not between the kneeling ones at the end)
+    if (i < 6) b.add('savasana', b.breath * 3, 'floor', { flex: false });
+  });
+  b.add('easySeat', b.breath * 6, 'floor');
+}
 
 const POS_ORDER: Position[] = ['standing', 'armBalance', 'kneeling', 'prone', 'seated', 'inverted', 'supine'];
 const ALL_POS: Position[] = POS_ORDER;
+/**
+ * The warm-up climbs instead (as on Down Dog): on from the seated centering, then lying, onto the
+ * hands and knees, and up to the feet for the salutations — never back down to sit in between.
+ */
+const WARM_ORDER: Position[] = ['seated', 'supine', 'prone', 'kneeling', 'inverted', 'armBalance', 'standing'];
 
 // ───────── practice modes: which poses each one may use ─────────
 /** Down dog variants allowed in pregnancy (hips up, belly free, short holds). */
@@ -425,7 +470,8 @@ class Builder {
       return;
     }
     const lvl = this.cfg.level;
-    const easy = this.style === 'gentle' || lvl === 1 || this.cfg.dislikes.includes('chaturanga');
+    // Down Dog's hatha builds strength through long holds, not through chaturangas
+    const easy = this.style === 'gentle' || this.style === 'hatha' || lvl === 1 || this.cfg.dislikes.includes('chaturanga');
     this.flowStep('plank', phase);
     if (!easy) this.flowStep('chaturanga', phase);
     this.flowStep(easy || this.cfg.dislikes.includes('upDog') ? 'cobra' : 'upDog', phase);
@@ -526,7 +572,10 @@ function fillPhase(b: Builder, phase: Phase, budget: number, positions: Position
   }
   // chair poses all sit the same way: go from the gentlest to the deepest instead
   if (chair) picks.sort((x, y) => x.intensity - y.intensity);
-  else picks.sort((x, y) => POS_ORDER.indexOf(x.position) - POS_ORDER.indexOf(y.position));
+  else {
+    const order = phase === 'warmup' ? WARM_ORDER : POS_ORDER;
+    picks.sort((x, y) => order.indexOf(x.position) - order.indexOf(y.position));
+  }
   // practice modes with a small pool (chair, standing only, postnatal at level 1): go through the
   // same poses again rather than stretching a few holds to minutes (chair: longer holds first)
   const order = [...picks];
@@ -639,13 +688,15 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
 
   // centering
   const centerPose =
-    mode === 'standing' ? 'tadasana'
+    mode === 'standing' || mode === 'hot26' ? 'tadasana'
     : mode === 'chair' ? chairRest().id
     : mode === 'somatic' ? (YOGA_BY_ID.yx_posizioneSupinaConGinocchiaPiegate ? 'yx_posizioneSupinaConGinocchiaPiegate' : 'easySeat')
     : mode === 'prenatal' ? 'easySeat'
     : b.style === 'sunSalutation' ? 'tadasana' : b.style === 'restorative' ? 'recliningBound' : 'easySeat';
   b.add(centerPose, Math.max(20, Math.min(budget('centering'), 120)), 'centering', {
     pre: `${ph('welcome', L)} ${ph('arrive', L)}`,
+    // Hot 26 opens with its standing breath in mountain pose, a fixed minute or so
+    ...(mode === 'hot26' ? { flex: false, dur: Math.min(90, Math.max(30, body * 0.03)) } : {}),
   });
 
   // warm-up
@@ -673,14 +724,15 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
     }
   }
 
+  if (mode === 'hot26') hot26Sequence(b);
   // standing
-  if (budget('standing') > 20) {
+  else if (budget('standing') > 20) {
     if (b.style === 'ashtanga') ashtangaStanding(b, budget('standing'));
     else standingPhase(b, budget('standing'));
   }
 
   // floor
-  if (budget('floor') > 20) {
+  if (mode !== 'hot26' && budget('floor') > 20) {
     if (b.style === 'ashtanga') ashtangaFloor(b, budget('floor'));
     else if (mode === 'chair') fillPhase(b, 'floor', budget('floor'), ALL_POS, 0, 5, 1.8);
     else if (mode === 'somatic') fillPhase(b, 'floor', budget('floor'), ['kneeling', 'prone', 'seated', 'supine'], 0, 2.2, 1.3);
@@ -753,8 +805,7 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
   // finalize segments
   const opts = { lang: L, instruction: cfg.instruction, sanskrit: cfg.sanskrit, breathSec: b.breath };
   const segments: Segment[] = b.drafts.map((d) => {
-    const cues = moveCues(d.move, d.dur, opts, d.side, d.flow);
-    if (d.pre) cues.unshift({ at: 0, text: d.pre });
+    const cues = moveCues(d.move, d.dur, opts, d.side, d.flow, d.pre);
     if (mode === 'somatic' && !d.flow && d.dur > 50) {
       // long exploratory holds: a body-awareness prompt late in the hold, another early in the longest
       cues.push({ at: Math.round(d.dur * 0.78), text: tr(b.rng.pick(SOMATIC_CUES), L) });

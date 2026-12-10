@@ -143,20 +143,6 @@ function grainTexture(base: [number, number, number], amount: number, streaks = 
   return t;
 }
 
-/** Radial fade so the floor melts into the app background instead of ending in a hard edge. */
-function fadeTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d')!;
-  const grd = g.createRadialGradient(128, 128, 20, 128, 128, 128);
-  grd.addColorStop(0, '#fff');
-  grd.addColorStop(0.55, '#bbb');
-  grd.addColorStop(1, '#000');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 256, 256);
-  return new THREE.CanvasTexture(c);
-}
-
 let key: THREE.DirectionalLight;
 const stage = new THREE.Group();
 const wall = new THREE.Mesh();
@@ -196,48 +182,120 @@ function makeMat() {
 }
 
 
+/** Dark plaster, as on Down Dog's studio walls: near-black charcoal with soft, wide mottling. */
+function plasterTexture(size = 512) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#1d1e1f';
+  g.fillRect(0, 0, size, size);
+  // soft blotches (drawn wrapped, so the tile repeats without seams), then a fine grain
+  for (let k = 0; k < 140; k++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = size * (0.04 + Math.random() * 0.12);
+    const light = Math.random() < 0.5;
+    for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) {
+      const grd = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+      grd.addColorStop(0, light ? 'rgba(70,72,74,0.16)' : 'rgba(0,0,0,0.22)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd;
+      g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
+    }
+  }
+  const img = g.getImageData(0, 0, size, size);
+  for (let q = 0; q < img.data.length; q += 4) {
+    const n = (Math.random() - 0.5) * 7;
+    img.data[q] += n;
+    img.data[q + 1] += n;
+    img.data[q + 2] += n;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Frosted glass with the garden blurred behind it: pale sky above, soft green foliage shapes. */
+function frostedTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 384;
+  const g = c.getContext('2d')!;
+  const sky = g.createLinearGradient(0, 0, 0, 384);
+  sky.addColorStop(0, '#e9eeec');
+  sky.addColorStop(0.5, '#cfd9d4');
+  sky.addColorStop(1, '#a9b8ae');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 256, 384);
+  // foliage: wide, faint green shapes, mostly in the lower two thirds, melted by the frosting
+  for (let k = 0; k < 36; k++) {
+    const x = Math.random() * 256;
+    const y = 384 * (0.25 + 0.75 * Math.pow(Math.random(), 0.6));
+    const r = 45 + Math.random() * 70;
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    const a = 0.1 + Math.random() * 0.12;
+    grd.addColorStop(0, `rgba(${70 + Math.random() * 25},${104 + Math.random() * 25},${78 + Math.random() * 15},${a})`);
+    grd.addColorStop(1, 'rgba(90,120,95,0)');
+    g.fillStyle = grd;
+    g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /**
- * The studio behind the teacher, as in Down Dog's videos: two charcoal walls meeting in a corner
- * behind the mat (where the camera looks from any of its shots) and a tall window on the side wall
- * that lights the room softly and shows top-right in the main shot.
+ * The studio behind the teacher, as in Down Dog's videos: two dark plaster walls meeting in a corner
+ * behind the mat, a pale oak floor running up to them with a light skirting line, and frosted
+ * windows in thick pale-oak frames on the side wall that light the room softly.
  */
 function makeRoom() {
   const room = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ map: grainTexture([47, 47, 51], 6), roughness: 0.95, metalness: 0 });
+  const plaster = plasterTexture();
+  plaster.repeat.set(4, 1.5);
+  const wallMat = new THREE.MeshStandardMaterial({ map: plaster, roughness: 0.97, metalness: 0 });
   const back = new THREE.Mesh(new THREE.PlaneGeometry(12, 4.5), wallMat);
   back.position.set(0, 2.25, -3.6); // faces +Z
   const side = new THREE.Mesh(new THREE.PlaneGeometry(12, 4.5), wallMat);
   side.rotation.y = -Math.PI / 2; // faces -X
   side.position.set(3.6, 2.25, 0);
   back.receiveShadow = side.receiveShadow = true;
-  // the window: a bright pane with a soft falloff and a slim frame, slightly in front of the wall
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
-  const g = c.getContext('2d')!;
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#f4f6f3');
-  grad.addColorStop(0.55, '#dfe6df');
-  grad.addColorStop(1, '#b9c4b6');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 256);
-  g.strokeStyle = '#3a3226';
-  g.lineWidth = 10;
-  g.strokeRect(5, 5, 118, 246);
-  g.lineWidth = 5;
-  g.beginPath();
-  g.moveTo(64, 0);
-  g.lineTo(64, 256);
-  g.stroke();
-  const winTex = new THREE.CanvasTexture(c);
-  winTex.colorSpace = THREE.SRGBColorSpace;
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.4), new THREE.MeshBasicMaterial({ map: winTex, toneMapped: false }));
-  pane.rotation.y = -Math.PI / 2;
-  pane.position.set(3.58, 1.75, 1.6);
-  // the light it lets in: soft and a little cool, from the window side
-  const daylight = new THREE.PointLight(0xe8f0ff, 6, 9, 1.6);
-  daylight.position.set(3.2, 2.2, 1.6);
-  room.add(back, side, pane, daylight);
+  room.add(back, side);
+  // pale oak: skirting along both walls and the window frames
+  const oak = new THREE.MeshStandardMaterial({ color: 0xc9ab84, roughness: 0.6, metalness: 0 });
+  const skirtBack = new THREE.Mesh(new THREE.BoxGeometry(12, 0.035, 0.012), oak);
+  skirtBack.position.set(0, 0.0175, -3.594);
+  const skirtSide = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.035, 12), oak);
+  skirtSide.position.set(3.594, 0.0175, 0);
+  room.add(skirtBack, skirtSide);
+  // windows on the side wall: frosted pane set in a deep frame, a soft daylight in front of each
+  const glass = new THREE.MeshBasicMaterial({ map: frostedTexture(), toneMapped: false });
+  const W = 1.25;
+  const H = 1.9;
+  const F = 0.09; // frame width
+  for (const z of [1.2, -1.7]) {
+    const win = new THREE.Group();
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(W, H), glass);
+    pane.position.x = 0.02;
+    const bar = (w: number, h: number, y: number, zz: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, h, w), oak);
+      m.position.set(-0.02, y, zz);
+      m.castShadow = m.receiveShadow = true;
+      win.add(m);
+    };
+    bar(W + 2 * F, F, H / 2 + F / 2, 0);
+    bar(W + 2 * F, F, -H / 2 - F / 2, 0);
+    bar(F, H, 0, W / 2 + F / 2);
+    bar(F, H, 0, -W / 2 - F / 2);
+    pane.rotation.y = -Math.PI / 2;
+    win.add(pane);
+    win.position.set(3.56, 1.85, z);
+    const daylight = new THREE.PointLight(0xeef3ff, 4, 8, 1.6);
+    daylight.position.set(3.1, 2, z);
+    room.add(win, daylight);
+  }
   return room;
 }
 
@@ -263,12 +321,15 @@ function setupScene() {
   fill.position.set(-2, 1, 4);
   scene.add(fill);
   // warm wooden floor fading out into the background, with the mat on it
-  const floorTex = grainTexture([150, 108, 72], 26, true);
+  // pale oak running all the way to the walls (Down Dog's floor is light and matte, no fade)
+  const floorTex = grainTexture([196, 172, 140], 18, true);
   floorTex.repeat.set(2, 6);
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(9, 9),
-    new THREE.MeshStandardMaterial({ map: floorTex, alphaMap: fadeTexture(), transparent: true, roughness: 0.75, depthWrite: false }),
+    new THREE.PlaneGeometry(14, 14),
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8, depthWrite: false }),
   );
+  // (its far edges are the two walls)
+  floor.position.set(-3.4, 0, 3.4);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   floor.renderOrder = -1;
@@ -346,9 +407,28 @@ function loadPhotoTextures(floorMat: THREE.MeshStandardMaterial, matMat: THREE.M
       t.anisotropy = 4;
       return t;
     });
-  // floor: 9 m plane, planks about 2 m per texture tile
-  Promise.all([tex('oak_diff.jpg', true, [4.5, 4.5], true), tex('oak_nor.jpg', false, [4.5, 4.5], true), tex('oak_rough.jpg', false, [4.5, 4.5], true)])
+  // floor: 14 m plane, planks about 2 m per texture tile; the scanned oak is a warm mid-brown, Down
+  // Dog's floor a pale, greyish natural oak: the photo is bleached towards that once, on load
+  Promise.all([tex('oak_diff.jpg', true, [7, 7], true), tex('oak_nor.jpg', false, [7, 7], true), tex('oak_rough.jpg', false, [7, 7], true)])
     .then(([map, normalMap, roughnessMap]) => {
+      const img = map.image as HTMLImageElement | ImageBitmap;
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const g = c.getContext('2d');
+      if (g) {
+        g.drawImage(img, 0, 0);
+        const px = g.getImageData(0, 0, c.width, c.height);
+        const d = px.data;
+        for (let q = 0; q < d.length; q += 4) {
+          const l = 0.3 * d[q] + 0.59 * d[q + 1] + 0.11 * d[q + 2];
+          // keep most of the warmth, lift it towards a light honey oak
+          for (let k = 0; k < 3; k++) d[q + k] = Math.min(255, (l + (d[q + k] - l) * 0.75) * 0.7 + [214, 186, 146][k] * 0.36);
+        }
+        g.putImageData(px, 0, 0);
+        (map as THREE.Texture<unknown>).image = c;
+        map.needsUpdate = true;
+      }
       Object.assign(floorMat, { map, normalMap, roughnessMap, roughness: 1 });
       floorMat.color.set(0xffffff);
       floorMat.needsUpdate = true;
@@ -442,10 +522,9 @@ function load(model: RigName) {
 
 /** Starts loading a model ahead of time (e.g. when the settings choose it). */
 export const preloadFigure3D = (model: FigureModel) => {
-  load(model);
   load(`${model}-barefoot`);
 };
-export const figure3DReady = (model: FigureModel) => rigs.has(model);
+export const figure3DReady = (model: FigureModel) => rigs.has(`${model}-barefoot`);
 
 const tmpQ = new THREE.Quaternion();
 const tmpQ2 = new THREE.Quaternion();
@@ -638,14 +717,17 @@ function pose(rig: Rig, raw: Figure, breath: number, yaw: number, fixed?: { supp
   }
   // Facing the camera the drawing is the frontal plane, so knees can open sideways but not come
   // forward: for sitting cross-legged facing the camera (seated side bend, mermaid) figure[13] turns
-  // the thighs and figure[14] the shins towards the front of the body, about the vertical axis.
+  // the thighs and figure[14] the shins towards the front of the body (negative: the back), about the vertical axis.
   if (sideways && (thighOut || shinOut)) {
     const front = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, (-yaw * Math.PI) / 180);
     const ahead = (seg: Seg, deg: number) => {
       if (!deg) return;
       const r = (deg * Math.PI) / 180;
       const v = target[seg];
-      const s = v.clone().applyAxisAngle(UP, r).dot(front) >= v.clone().applyAxisAngle(UP, -r).dot(front) ? r : -r;
+      // positive turns the segment toward the front of the body, negative toward the back (the shins
+      // of a kneeling side plank, feet behind)
+      const fwd = v.clone().applyAxisAngle(UP, Math.abs(r)).dot(front) >= v.clone().applyAxisAngle(UP, -Math.abs(r)).dot(front) ? Math.abs(r) : -Math.abs(r);
+      const s = deg > 0 ? fwd : -fwd;
       target[seg] = v.clone().applyAxisAngle(UP, s);
     };
     ahead(near.thigh as Seg, thighOut);
@@ -1532,7 +1614,7 @@ export interface View3D {
   effort?: number;
   /** Standing poses whose back heel stays on the mat (warriors, triangle, side angle, pyramid). */
   heelDown?: boolean;
-  /** Yoga and Pilates are done barefoot (as in Down Dog's classes); HIIT in trainers. */
+  /** Kept for callers; every class is now drawn barefoot. */
   barefoot?: boolean;
   /** In a transition between two poses on the floor: the pelvis stays down. */
   grounded?: boolean;
@@ -1972,13 +2054,11 @@ function follow(ctx: CanvasRenderingContext2D, rig: Rig, model: RigName, sup: Su
 
 export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number, h: number, model: FigureModel, breath = 0, floorAt = 0.84, view: View3D = {}): boolean {
   const r = getRenderer();
-  // barefoot classes use the body without trainers; until it has loaded, the one in trainers stands in
-  const bare: RigName = `${model}-barefoot`;
-  const name: RigName = view.barefoot && rigs.has(bare) ? bare : model;
-  if (view.barefoot && name !== bare) load(bare);
+  // every class is taught barefoot: the bare feet are modelled far better than the trainers
+  const name: RigName = `${model}-barefoot`;
   const rig = rigs.get(name);
   if (!r || !rig) {
-    load(model);
+    load(name);
     return false;
   }
   scene.add(rig.root);
@@ -2083,9 +2163,18 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
     } else smooth.set(ctx, { d, t: centre.clone() });
     st = smooth.get(ctx)!;
   }
-  camera.position.copy(st.t).addScaledVector(fwd, -st.d);
+  // a closer shot crops like a camera operator does: the legs go, never the face — the aim rises until
+  // the top of the body sits just inside the frame (Down Dog's close shots keep the head with room above)
+  let lift = 0;
+  if ((view.zoom ?? 1) < 0.98) {
+    let top = 0;
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) top = Math.max(top, tmpV.set(x, y, z).sub(centre).dot(up));
+    lift = Math.max(0, top - 0.8 * tanV * band * st.d);
+  }
+  const aim = st.t.clone().addScaledVector(up, lift);
+  camera.position.copy(aim).addScaledVector(fwd, -st.d);
   camera.up.copy(UP);
-  camera.lookAt(st.t);
+  camera.lookAt(aim);
   // shift the picture so the body sits in its band, leaving the floor below for subtitles
   const shift = (h * (0.06 + floorAt)) / 2 - h / 2;
   camera.setViewOffset(w, h, 0, -shift, w, h);

@@ -9,6 +9,7 @@ export const STRINGS = {
   meditation: ['Meditazione', 'Meditation', 'Meditación', 'Méditation', 'Meditation', 'Meditação'],
   pilates: ['Pilates', 'Pilates', 'Pilates', 'Pilates', 'Pilates', 'Pilates'],
   hiit: ['HIIT', 'HIIT', 'HIIT', 'HIIT', 'HIIT', 'HIIT'],
+  legacy: ['Versione precedente', 'Previous version', 'Versión anterior', 'Version précédente', 'Vorherige Version', 'Versão anterior'],
   prenatal: ['Prenatale', 'Prenatal', 'Prenatal', 'Prénatal', 'Schwangerschaft', 'Pré-natal'],
   progress: ['Progressi', 'Progress', 'Progreso', 'Progrès', 'Fortschritt', 'Progresso'],
   offline: ['Offline', 'Offline', 'Sin conexión', 'Hors ligne', 'Offline', 'Offline'],

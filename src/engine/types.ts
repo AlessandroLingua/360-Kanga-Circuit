@@ -29,7 +29,7 @@ export type YogaStyle =
  * power = strength flow with repeated pulses, somatic = slow floor awareness, standing = no floor work,
  * chair = seated on a chair (moves with prop 'chair'), prenatal / postnatal = pregnancy-safe filters.
  */
-export type YogaMode = 'power' | 'somatic' | 'standing' | 'chair' | 'prenatal' | 'postnatal';
+export type YogaMode = 'power' | 'somatic' | 'standing' | 'chair' | 'prenatal' | 'postnatal' | 'hot26';
 
 export const FOCUS_AREAS = [
   'hipOpeners',

@@ -95,7 +95,7 @@ const PILATES_CORE: Move[] = [
   p({ id: 'mermaid', position: 'seated', level: 1, intensity: 1.5, met: 2.5, focus: ['flexibility', 'spineMobility'], bilateral: true,
     name: n('Mermaid', 'Sirena', 'Sirena', 'Sirène', 'Meerjungfrau', 'Sereia'),
     cue: c('Sitting with legs folded to one side, sweep the arm overhead and bend sideways, breathing into the ribs.', 'Seduto con le gambe piegate di lato, porta il braccio sopra la testa e piegati lateralmente, respirando nelle costole.'),
-    frames: [[180, 180, 0, 0, 185, 185, 84, -78, 84, -78, 0, 0, 0, 65, -45], [202, 195, -20, 0, 210, 210, 84, -78, 84, -78, -4, 0, 0, 65, -45]] }),
+    frames: [[180, 180, 0, 0, 185, 185, 84, -78, 84, -78, 0, 0, 0, 65, 45], [202, 195, -20, 0, 210, 210, 84, -78, 84, -78, -4, 0, 0, 65, 45]] }),
   p({ id: 'legPullFront', position: 'armBalance', level: 3, intensity: 4, met: 4.5, focus: ['core', 'armStrength', 'glutes'], bilateral: true,
     name: n('Leg Pull Front', 'Leg Pull Front', 'Leg Pull Front', 'Leg Pull Front', 'Leg Pull Front', 'Leg Pull Front'),
     cue: c('In plank, lift one leg from the hip without letting the pelvis rock, lower and switch.', 'In plank, solleva una gamba dall\'anca senza far oscillare il bacino, abbassa e cambia.'),

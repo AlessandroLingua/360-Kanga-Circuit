@@ -3,7 +3,7 @@ import { Dial, Icon, MoveThumb, Sheet, StepSlider } from '../components/kit';
 import { Field, Slider } from '../components/ui';
 import { moveName } from '../engine/cues';
 import { HIIT, PILATES } from '../engine/library/fitness';
-import { allowed, CATALOG, CATEGORIES, categoryOf, disciplineOf, isYogaPractice, MIX_GROUPS, MIX_PRESETS, moveGroups, POPULAR, PRACTICE_THUMB, PRACTICE_TYPES, practiceOfEntry, surpriseOfDay, usesBoosts, usesMix, usesTheme, type PracticeCategory, type PracticeType } from '../engine/practice';
+import { allowed, CATEGORIES, TAB_TYPES, categoryOf, disciplineOf, isYogaPractice, MIX_GROUPS, MIX_PRESETS, moveGroups, POPULAR, PRACTICE_THUMB, PRACTICE_TYPES, practiceOfEntry, surpriseOfDay, usesBoosts, usesMix, usesTheme, type PracticeCategory, type PracticeType } from '../engine/practice';
 import { newSeed } from '../engine/rng';
 import type { Session } from '../engine/types';
 import { fill, useLang, useT } from '../i18n';
@@ -109,9 +109,7 @@ export function secondSelector(state: AppState, t: (k: StrKey) => string, lang: 
           ? { label: t('style'), value: pickRow(STYLE_LABEL.nidra.name, lang), open: 'settings' }
           : type === 'breathwork'
             ? { label: t('pattern'), value: t(`p_${med.pattern}`), open: 'settings' }
-            : type === 'medTimer'
-              ? { label: t('bell'), value: med.bellMinutes ? `${med.bellMinutes} ${t('min')}` : t('noneF'), open: 'settings' }
-              : type === 'medWalking'
+            : type === 'medWalking'
                 ? { label: t('guidanceProp'), value: t(GUIDE[Math.max(0, Math.min(4, med.guidance ?? 2))]), open: 'settings' }
               : cat === 'pilates'
                 ? { label: t('level'), value: t(`level${state.pilates.level}`), open: 'settings' }
@@ -145,7 +143,7 @@ function TypeSheet({ onClose }: { onClose: () => void }) {
     tab === 'search' ? PRACTICE_TYPES.filter((p) => !q || `${name(p)} ${pickRow(PRACTICE_LABEL[p].desc, lang)}`.toLowerCase().includes(q))
     : tab === 'recent' ? recent
     : tab === 'mostUsed' ? mostUsed
-    : [...CATALOG[tab]];
+    : [...TAB_TYPES[tab]];
   const tabs: { id: Tab; label: string }[] = [
     { id: 'recent', label: t('recent') },
     { id: 'mostUsed', label: t('mostUsed') },

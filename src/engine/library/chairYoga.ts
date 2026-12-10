@@ -95,7 +95,9 @@ export const CHAIR_YOGA: Move[] = [
     name: n('Chair Side Reach', 'Allungamento laterale sulla sedia', 'Estiramiento lateral en la silla', 'Étirement latéral sur chaise', 'Seitliche Streckung auf dem Stuhl', 'Alongamento lateral na cadeira'),
     cue: c('Hold the side of the seat with one hand and sweep the other arm up beside the ear. Reach up and slightly over, feeling the whole side of the waist lengthen.', "Tieni il lato della sedia con una mano e porta l'altro braccio in alto accanto all'orecchio. Allungati in alto e un poco di lato, sentendo tutto il fianco che si apre."),
     short: c('Reach up and over.', 'Allungati in alto e di lato.'),
-    frames: [seat(180, 180, SEAT_EDGE, THIGHS), seat(184, 188, SEAT_EDGE, [178, 178], { tilt: -12 })],
+    // drawn facing the camera (facing.ts), like the crescent: the trunk really leans to the side, the
+    // top arm arcs over the head toward it and the other hand holds the seat beside the hip
+    frames: [seat(180, 180, [8, 14], [8, 14], { wide: 90 }), seat(200, 194, [205, 215], [25, 12], { wide: 90, curve: 6, curl: 0.1 })],
   }),
   ch({
     id: 'chairTwist', intensity: 1.5, bilateral: true, focus: ['twists', 'spineMobility'],
@@ -146,14 +148,16 @@ export const CHAIR_YOGA: Move[] = [
     name: n('Chair Eagle Arms', "Braccia dell'aquila sulla sedia", 'Brazos de águila en la silla', "Bras de l'aigle sur chaise", 'Adlerarme auf dem Stuhl', 'Braços de águia na cadeira'),
     cue: c('Cross the arms at the elbows and bring the palms or the backs of the hands together. Lift the elbows a little and widen the space between the shoulder blades.', "Incrocia le braccia ai gomiti e unisci i palmi o i dorsi delle mani. Solleva un poco i gomiti e allarga lo spazio tra le scapole."),
     short: c('Elbows up, back wide.', 'Gomiti su, schiena larga.'),
-    frames: [seat(180, 180, [90, 175], [90, 175], { armsOut: -28, curl: 0 }), seat(180, 185, [110, 178], [110, 178], { armsOut: -28, curl: 0 })],
+    frames: [seat(180, 180, [90, 175], [90, 175], { armsOut: -28, foreOut: -8, curl: 0 }), seat(180, 185, [110, 178], [110, 178], { armsOut: -28, foreOut: -8, curl: 0 })],
   }),
   ch({
     id: 'chairCrossArm', intensity: 1, bilateral: true, focus: ['shoulders'],
     name: n('Seated Cross-Body Shoulder Stretch', 'Allungamento della spalla sulla sedia', 'Estiramiento de hombro cruzado en la silla', "Étirement croisé de l'épaule sur chaise", 'Schulterdehnung quer vor der Brust auf dem Stuhl', 'Alongamento cruzado do ombro na cadeira'),
     cue: c('Bring one arm straight across the chest and hold it close with the other forearm. Keep the shoulder away from the ear.', "Porta un braccio teso davanti al petto e tienilo vicino con l'altro avambraccio. Tieni la spalla lontana dall'orecchio."),
     short: c('Arm across, shoulder down.', 'Braccio incrociato, spalla bassa.'),
-    frames: [seat(180, 180, [70, 115], [90, 90], { armsOut: -55 })],
+    // near arm straight across at shoulder height; the far upper arm low, its forearm folding
+    // horizontally across the chest to hook the straight arm above the elbow
+    frames: [seat(180, 180, [40, 105], [90, 90], { armsOut: -55, foreOut: -70 })],
   }),
   ch({
     id: 'chairWrists', intensity: 1, focus: ['armStrength'],
