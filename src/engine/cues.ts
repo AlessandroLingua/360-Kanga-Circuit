@@ -88,34 +88,39 @@ export function moveCues(m: Move, duration: number, o: CueOpts, side?: 'right' |
   // a return (not the second side, which `pre` announces) is named as one and not explained again
   const again = times > 0 && !pre && !otherSide && !moving && level !== 'least' ? `${tr(AGAIN[times % AGAIN.length], o.lang)} ` : '';
   const called = again ? `${again}${ownName}` : name;
+  // Down Dog's two levels: "Complete" (full) talks through every hold, "Less" (default) guides into
+  // the pose and then leaves silence; both explain a pose only the first time it comes
   let open: string;
   if (level === 'least') open = `${name}${sideTxt}`;
   else if (times > 0) open = `${called}${sideTxt}. ${times === 1 && !pre && !otherSide ? shortCue : ''}`.trim();
-  else if (level === 'full') open = `${ph('comeInto', o.lang)} ${name}${sideTxt}. ${fullCue}`;
   else open = `${name}${sideTxt}. ${shortCue}`.trim();
   cues.push({ at: 0, text: `${lead}${open}` });
-  // defaultSilence and least: silence while holding
   if (level !== 'full' && level !== 'default') return cues;
 
   const GAP = 1.6;
   // the last seconds belong to the change of pose (and the next pose's name)
   const end = duration - 2.5;
   let t = speakTime(cues[0].text) + GAP;
-  // standard: after the name, how to set the pose up (only the first time)
-  if (level === 'default' && !times && hasLang(m.cue, o.lang) && fullCue !== shortCue) t = place(cues, fullCue, t, end) + GAP;
+  // after the name, how to set the pose up (only the first time)
+  if (!times && hasLang(m.cue, o.lang) && fullCue !== shortCue) t = place(cues, fullCue, t, end) + GAP;
   const breath = Math.max(2.5, o.breathSec);
+  const hold = !moving && duration > 25;
+  const release = tr(RELEASE_LINES[(([...m.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) + times) % RELEASE_LINES.length)], o.lang);
+  if (level === 'default') {
+    // "Less": into the pose, then silence until it is time to come out
+    if (hold) place(cues, release, Math.max(end - speakTime(release), t), duration);
+    return cues;
+  }
   // then a refinement every couple of breaths, a different line each time
   const k0 = [...m.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) + times;
   const focus = m.focus.flatMap((f) => FOCUS_LINES[f] ?? []);
   const pos = POSITION_LINES[m.position];
   const pool = (
     moving
-      ? [...rotate(MOVING_LINES, k0), HOLD_LINES[2]]
+      ? [...rotate(MOVING_LINES.filter((_, i) => i !== 3), k0), HOLD_LINES[2], MOVING_LINES[3]]
       : [...rotate(focus, k0), ...(pos ? [pos] : []), ...rotate(HOLD_LINES, k0)]
   ).map((x) => tr(x, o.lang));
   if (!moving) pool.push(ph(m.intensity >= 3 ? 'stayHere' : 'soften', o.lang));
-  const hold = !moving && duration > 25;
-  const release = tr(RELEASE_LINES[k0 % RELEASE_LINES.length], o.lang);
   const releaseAt = hold ? end - speakTime(release) : end;
   // (a long hold goes round the lines again: by then the first ones are a minute away)
   for (const line of duration > 90 ? [...pool, ...pool] : [...new Set(pool)]) {

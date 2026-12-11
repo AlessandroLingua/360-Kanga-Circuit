@@ -55,6 +55,11 @@ export interface YogaConfig {
    * REST_DEFAULT in practiceSession), kept apart from the Savasana minutes the other practices share.
    */
   restMin?: Partial<Record<YogaMode, number>>;
+  /**
+   * Prenatal only (Down Dog's "Trimester" setting, default the first): from the second trimester the
+   * practice opens in child's pose, never lies on the back, adds a pelvic floor block and rests on the side.
+   */
+  trimester?: 1 | 2 | 3;
 }
 
 /** Phase-length multiplier and hold multiplier for each 0…4 step of the settings sliders. */
@@ -64,14 +69,14 @@ export const HOLD_STEP = [0.6, 0.8, 1, 1.3, 1.6];
 export const DEFAULT_YOGA: YogaConfig = {
   style: 'vinyasa',
   minutes: 30,
-  savasanaMin: 3,
+  savasanaMin: 2,
   warmup: 'standard',
   cooldown: 'standard',
   level: 2,
   pace: 3,
   focusPrimary: 'auto',
   focusSecondary: 'none',
-  instruction: 'default',
+  instruction: 'full',
   sanskrit: false,
   lang: 'it',
   likes: [],
@@ -87,7 +92,8 @@ const SPLIT: Record<Exclude<YogaStyle, 'nidra'>, Record<Phase, number>> = {
   hatha: { centering: 0.02, warmup: 0.09, salutations: 0.1, standing: 0.46, floor: 0.14, cooldown: 0.19 },
   // (Down Dog's gentle: a long warm-up lying down and on all fours, the hatha salutation and standing
   // chains with softer poses, then seated folds and kneeling hip openers)
-  gentle: { centering: 0.02, warmup: 0.28, salutations: 0.08, standing: 0.33, floor: 0.2, cooldown: 0.09 },
+  // (no salutation: from down dog it walks to the front of the mat and stands up)
+  gentle: { centering: 0.03, warmup: 0.28, salutations: 0, standing: 0.38, floor: 0.2, cooldown: 0.11 },
   ashtanga: { centering: 0.03, warmup: 0, salutations: 0.27, standing: 0.33, floor: 0.27, cooldown: 0.1 },
   sunSalutation: { centering: 0.05, warmup: 0.06, salutations: 0.72, standing: 0.07, floor: 0, cooldown: 0.1 },
   yin: { centering: 0.06, warmup: 0.06, salutations: 0, standing: 0, floor: 0.78, cooldown: 0.1 },
@@ -222,17 +228,21 @@ export function yogaModeAllows(m: Move, mode: YogaMode | undefined): boolean {
 /** Chair-seated rest pose (chair yoga centering and final rest): 'chairSeat', else the calmest chair pose. */
 const chairRest = (): Move =>
   YOGA_BY_ID.chairSeat ?? YOGA.find((m) => m.prop === 'chair' && m.frames.length === 1 && m.intensity <= 1.2) ?? YOGA.find((m) => m.prop === 'chair') ?? YOGA_BY_ID.easySeat;
-/** Final rest pose of each mode: never lying down for standing / chair, reclined (or on the side) when pregnant. */
-export function yogaRestMove(mode: YogaMode | undefined): Move {
+/** Whether a prenatal practice is past the first trimester (Down Dog: no lying on the back, rest on the side). */
+export const lateTrimester = (mode: YogaMode | undefined, trimester: number | undefined) => mode === 'prenatal' && (trimester ?? 1) >= 2;
+/** Final rest pose of each mode: never lying down for standing / chair, on the left side from the second trimester. */
+export function yogaRestMove(mode: YogaMode | undefined, trimester?: number): Move {
   if (mode === 'standing') return YOGA_BY_ID.tadasana;
   if (mode === 'chair') return chairRest();
-  if (mode === 'prenatal') return YOGA_BY_ID.wallSupportedRest;
+  if (lateTrimester(mode, trimester)) return YOGA_BY_ID.sideLyingRest;
   return YOGA_BY_ID.savasana;
 }
 
 /** Whether a yoga practice (base style + mode) may pick a pose at this level; used by the engine and the pose lists. */
-export function yogaAllows(m: Move, cfg: { style: YogaStyle; mode?: YogaMode; level: Level; dislikes?: string[] }): boolean {
-  if (m.id === 'savasana' || m.id === yogaRestMove(cfg.mode).id) return false;
+export function yogaAllows(m: Move, cfg: { style: YogaStyle; mode?: YogaMode; level: Level; dislikes?: string[]; trimester?: number }): boolean {
+  if (m.id === 'savasana' || m.id === yogaRestMove(cfg.mode, cfg.trimester).id) return false;
+  // (Down Dog's second and third trimester: nothing lying on the back)
+  if (lateTrimester(cfg.mode, cfg.trimester) && m.position === 'supine') return false;
   if (cfg.dislikes?.includes(m.id)) return false;
   if (m.level > cfg.level) return false;
   if (!yogaModeAllows(m, cfg.mode)) return false;
@@ -246,7 +256,7 @@ export function yogaAllows(m: Move, cfg: { style: YogaStyle; mode?: YogaMode; le
   return !!m.styles?.some((s) => st.includes(s));
 }
 /** Every pose a yoga practice may pick (style + mode + level), e.g. for "view all poses" and the pool count. */
-export const yogaPool = (cfg: { style: YogaStyle; mode?: YogaMode; level: Level; dislikes?: string[] }) => YOGA.filter((m) => yogaAllows(m, cfg));
+export const yogaPool = (cfg: { style: YogaStyle; mode?: YogaMode; level: Level; dislikes?: string[]; trimester?: number }) => YOGA.filter((m) => yogaAllows(m, cfg));
 
 /** Spoken intro of the final rest for the modes that do not lie down in savasana. */
 const REST_INTRO: Partial<Record<YogaMode, L10n>> = {
@@ -267,12 +277,12 @@ const REST_INTRO: Partial<Record<YogaMode, L10n>> = {
     pt: 'Descanso final na cadeira. Pés apoiados, mãos sobre as coxas, deixe as costas se apoiarem na cadeira. Feche os olhos e deixe o corpo pesar.',
   },
   prenatal: {
-    en: 'Final relaxation. Sit back against a wall or on stacked cushions, chest raised, hands on the belly. If you prefer, lie on your left side with a pillow between the knees. Let the support carry you and breathe easily.',
-    it: 'Rilassamento finale. Siediti con la schiena appoggiata alla parete o a dei cuscini, il petto sollevato, le mani sulla pancia. Se preferisci, sdraiati sul fianco sinistro con un cuscino tra le ginocchia. Lascia che il sostegno ti porti e respira con facilità.',
-    es: 'Relajación final. Siéntate con la espalda apoyada en la pared o en cojines, el pecho elevado, las manos sobre el vientre. Si lo prefieres, túmbate sobre el lado izquierdo con un cojín entre las rodillas. Deja que el apoyo te sostenga y respira con calma.',
-    fr: "Relaxation finale. Asseyez-vous le dos contre un mur ou sur des coussins, la poitrine surélevée, les mains sur le ventre. Si vous préférez, allongez-vous sur le côté gauche avec un coussin entre les genoux. Laissez le support vous porter et respirez tranquillement.",
-    de: 'Endentspannung. Setz dich mit dem Rücken an eine Wand oder auf gestapelte Kissen, die Brust erhöht, die Hände auf dem Bauch. Wenn du magst, leg dich auf die linke Seite mit einem Kissen zwischen den Knien. Lass dich tragen und atme leicht.',
-    pt: 'Relaxamento final. Sente-se com as costas apoiadas na parede ou em almofadas, o peito elevado, as mãos sobre a barriga. Se preferir, deite-se sobre o lado esquerdo com uma almofada entre os joelhos. Deixe o apoio sustentá-la e respire com calma.',
+    en: 'Final relaxation. Lie down on your left side: the left leg long, the right knee bent forward and resting on a cushion, your arm or a folded blanket under the head. Let the body grow heavy and simply breathe.',
+    it: 'Rilassamento finale. Sdraiati sul fianco sinistro: la gamba sinistra distesa, il ginocchio destro piegato in avanti e appoggiato su un cuscino, il braccio o una coperta piegata sotto la testa. Lascia il corpo diventare pesante e respira semplicemente.',
+    es: 'Relajación final. Túmbate sobre el lado izquierdo: la pierna izquierda estirada, la rodilla derecha flexionada hacia delante y apoyada en un cojín, el brazo o una manta doblada bajo la cabeza. Deja que el cuerpo pese y simplemente respira.',
+    fr: "Relaxation finale. Allongez-vous sur le côté gauche : la jambe gauche allongée, le genou droit plié vers l'avant et posé sur un coussin, le bras ou une couverture pliée sous la tête. Laissez le corps devenir lourd et respirez simplement.",
+    de: 'Endentspannung. Leg dich auf die linke Seite: das linke Bein lang, das rechte Knie nach vorn gebeugt und auf einem Kissen abgelegt, den Arm oder eine gefaltete Decke unter dem Kopf. Lass den Körper schwer werden und atme einfach.',
+    pt: 'Relaxamento final. Deite-se sobre o lado esquerdo: a perna esquerda estendida, o joelho direito dobrado à frente e apoiado numa almofada, o braço ou uma manta dobrada sob a cabeça. Deixe o corpo pesar e simplesmente respire.',
   },
 };
 /** Return from a rest that was not lying flat. */
@@ -381,10 +391,7 @@ class Builder {
     if (this.mode === 'postnatal' && POSTNATAL_FAVOURITES.has(m.id)) w *= 3;
     // restorative holds last minutes: favour still, supported shapes over repeated movements
     if ((this.mode === 'prenatal' || this.mode === 'postnatal') && this.style === 'restorative' && dynamic) w *= 0.25;
-    if (this.mode === 'prenatal') {
-      if (PRENATAL_FAVOURITES.has(m.id)) w *= 2;
-      if (m.position === 'supine') w *= 0.5;
-    }
+    if (this.mode === 'prenatal' && PRENATAL_FAVOURITES.has(m.id)) w *= 2;
     return w;
   }
   pick(pool: Move[], target: number) {
@@ -446,6 +453,8 @@ class Builder {
       case 'sunSalutation':
         return b * this.rng.int(3, 4);
       default:
+        // (Down Dog's vinyasa holds the warm-up, floor and cool-down poses for about a minute)
+        if (phase === 'warmup' || phase === 'floor' || phase === 'cooldown') return b * this.rng.int(9, 13);
         return b * (m.frames.length > 1 ? 6 : this.rng.int(4, 6));
     }
   }
@@ -666,13 +675,14 @@ function fillPhase(b: Builder, phase: Phase, budget: number, positions: Position
       !(phase === 'cooldown' && (notCalming(m) || (chair && chairNotCalming(m)))) && !(chair && phase === 'warmup' && m.level > 1),
   );
   // no single hold takes over a short phase: more poses instead
-  const cap = Math.max(45, budget / 4);
+  // (the hold-length setting moves the cap too: Down Dog's longest holds keep a stretch up to two minutes)
+  const cap = Math.max(45 * HOLD_STEP[b.cfg.holdStep ?? 2], budget / 4);
   const hold = (m: Move) => Math.min(b.holdSeconds(m, phase), cap) * (m.bilateral ? 2 : 1);
   const picks: Move[] = [];
   let t = 0;
   let guard = 0;
   // (practice modes cap their holds, so they fill the whole phase rather than stretch the last few)
-  while (t < budget * (b.mode ? 1 : 0.92) && guard++ < 60) {
+  while (t < budget * (b.mode && b.mode !== 'power' ? 1 : 0.92) && guard++ < 60) {
     // each pose at most once per phase while there are alternatives left
     // pool exhausted: stop here, the remaining time is given to longer holds
     const fresh = p.filter((x) => !picks.includes(x));
@@ -692,7 +702,7 @@ function fillPhase(b: Builder, phase: Phase, budget: number, positions: Position
   // practice modes with a small pool (chair, standing only, postnatal at level 1): go through the
   // same poses again rather than stretching a few holds to minutes (chair: longer holds first)
   const order = [...picks];
-  if (b.mode && picks.length > 1) {
+  if (b.mode && b.mode !== 'power' && picks.length > 1) {
     let k = 0;
     while (t < budget * (chair ? 0.6 : 0.8) && k < picks.length * 4) {
       const m = picks[k++ % picks.length];
@@ -767,7 +777,15 @@ function standingPhase(b: Builder, budget: number) {
   const target = (power ? 3.8 : 3.3) + b.cfg.level * 0.2;
   const start = b.time();
   let guard = 0;
+  let balanceDone = !(st === 'vinyasa' && (!b.mode || power));
   while (b.time() - start < budget * 0.9 && guard++ < 40) {
+    // (Down Dog's vinyasa ends its standing part with a balance block: from the front of the mat,
+    // mountain pose, a balance and a moving balance on one leg, mountain pose, then the other leg)
+    if (!balanceDone && budget - (b.time() - start) < Math.max(budget * 0.3, b.breath * 40)) {
+      balanceDone = true;
+      // the balances close the standing part
+      if (balanceBlock(b, standingPool, target, budget - (b.time() - start))) break;
+    }
     if (flowing) {
       // Down Dog's flows: from down dog, lift a leg and step it forward to a low lunge, then a chain of
       // poses that share a stance (the lunge family first, then opening to the wide stance, passing
@@ -800,11 +818,14 @@ function standingPhase(b: Builder, budget: number) {
         ? ['yx_stella', 'yx_cavallo'].map((id) => YOGA_BY_ID[id]).filter((m): m is Move => !!m && b.allowed(m) && b.rng.chance(0.6))
         : [];
       // (power holds the peak poses for several breaths, as Down Dog does)
-      const holds = block.map((m) => (power && m.frames.length > 1 ? b.breath * b.rng.int(5, 7) : b.breath * (power ? b.rng.int(4, 8) : b.rng.int(2, 4))));
+      // (the hold-length setting stretches the held poses of the chain, not the steps between them)
+      const hk = HOLD_STEP[b.cfg.holdStep ?? 2];
+      const holds = block.map((m) => hk * (power && m.frames.length > 1 ? b.breath * b.rng.int(5, 7) : b.breath * (power ? b.rng.int(4, 8) : b.rng.int(2, 4))));
       const sideTime = holds.reduce((a, x) => a + x, 0) + b.breath * (8 + centre.length * 4);
       // each chain twice per side (once when the time left would not hold two rounds)
       // (power: once per side, longer holds instead)
-      const rounds = !power && 4 * sideTime <= budget - (b.time() - start) ? 2 : 1;
+      // (Down Dog repeats the chains only in long classes: under 35 minutes each runs once per side)
+      const rounds = !power && b.cfg.minutes >= 35 && 4 * sideTime <= budget - (b.time() - start) ? 2 : 1;
       for (let r = 0; r < rounds; r++)
         for (const side of ['right', 'left'] as const) {
           const n0 = b.drafts.length;
@@ -851,6 +872,47 @@ function standingPhase(b: Builder, budget: number) {
   }
 }
 
+/** Down Dog's standing balances (one leg, upright): the moving one circles the lifted ankle. */
+const BALANCE_IDS = ['tree', 'yx_alberoConPiedeSulPolpaccio', 'yx_ginocchioSollevato', 'yx_ginocchioSollevatoAperto', 'eagle', 'dancer', 'yx_ballerino', 'warrior3', 'yx_guerriero3ManiInPreghiera', 'halfMoon'];
+const BALANCE_MOVING = ['yx_rotazioniDellaCavigliaConIlGinocchioSollevato'];
+
+/**
+ * Balances on each leg with mountain pose between them, entered from a fold and left with a vinyasa.
+ * (Down Dog: one balance for beginners, two or three for stronger levels, the right leg first.)
+ */
+function balanceBlock(b: Builder, standingPool: Move[], target: number, left: number) {
+  const still = standingPool.filter((m) => BALANCE_IDS.includes(m.id));
+  const moving = standingPool.filter((m) => BALANCE_MOVING.includes(m.id));
+  const hk = HOLD_STEP[b.cfg.holdStep ?? 2];
+  // as many balances as the time left holds (each: two breaths of mountain pose and the balance, both legs)
+  const each = 2 * b.breath * (2 + 7 * hk);
+  const n = Math.max(1, Math.min(b.cfg.level >= 5 ? 3 : b.cfg.level >= 3 ? 2 : 1, Math.floor((left - b.breath * 6) / each)));
+  const poses: Move[] = [];
+  for (let i = 0; i < n; i++) {
+    const left = still.filter((m) => !poses.includes(m) && !(poses.some((p) => p.id.includes('ballerino') || p.id === 'dancer') && (m.id === 'dancer' || m.id.includes('ballerino'))));
+    const fresh = left.filter((m) => !b.used.has(m.id));
+    const m = b.pick(fresh.length ? fresh : left, target);
+    if (m) poses.push(m);
+  }
+  if (!poses.length) return false;
+  const move = n === 1 && b.rng.chance(0.7) ? b.pick(moving, target) : undefined;
+  b.flowStep('yx_camminareConIPiediVersoLeMani', 'standing');
+  b.flowStep('uttanasana', 'standing');
+  for (const side of ['right', 'left'] as const) {
+    const n0 = b.drafts.length;
+    for (const pose of poses) {
+      b.add('tadasana', b.breath * 2, 'standing', { flex: false });
+      b.add(pose, b.breath * b.rng.int(6, 8) * hk, 'standing', { side });
+      if (move) b.add(move, b.breath * 5, 'standing', { side });
+    }
+    b.add('tadasana', b.breath * 2, 'standing', { flex: false });
+    if (side === 'left' && b.drafts[n0]) b.drafts[n0].pre = ph('repeatOther', b.cfg.lang);
+  }
+  b.flowStep('uttanasana', 'standing');
+  b.vinyasaLink('standing');
+  return true;
+}
+
 /**
  * Down Dog's hatha standing part: short chains of held poses that share a stance, the whole chain on
  * the right and then on the left, entered and left through a fold and mountain pose (no vinyasa).
@@ -861,10 +923,18 @@ function hathaStanding(b: Builder, budget: number) {
   // gentle keeps to still holds: no pulses or lunging reps
   const standingPool = pool(b, ['standing'], 1.5, 5).filter((m) => b.style !== 'gentle' || m.frames.length === 1);
   const target = (b.style === 'gentle' ? 2.5 : 3) + b.cfg.level * 0.2;
+  // from down dog (no salutation before): walk to the hands and roll up
+  if (b.drafts[b.drafts.length - 1]?.move.id === 'downDog') {
+    b.flowStep('yx_camminareConIPiediVersoLeMani', 'standing');
+    b.flowStep('uttanasana', 'standing', 2);
+  }
   const start = b.time();
   let guard = 0;
+  let lunged = false;
   while (b.time() - start < budget * 0.9 && guard++ < 30) {
-    const kind = b.rng.chance(0.55) ? 'lungeWide' : 'other';
+    // (Down Dog's gentle stays mostly upright: balances, chair shapes and wide folds, few lunges)
+    const kind = (b.style === 'gentle' ? !lunged && b.cfg.minutes >= 30 && b.rng.chance(0.4) : b.rng.chance(0.55)) ? 'lungeWide' : 'other';
+    if (kind === 'lungeWide') lunged = true;
     const fresh = (f: Fam, used: Move[]) => {
       const all = standingPool.filter((x) => x.bilateral && famOf(x) === f && !used.includes(x));
       const f2 = all.filter((x) => !b.used.has(x.id));
@@ -970,23 +1040,25 @@ function floorBlocks(b: Builder, budget: number) {
         { pos: ['supine'], share: 0.16 },
       ];
   const anchors = new Set(Object.values(BLOCK_ANCHOR).concat(['easySeat', 'yx_tavolo', 'yx_sulleGinocchia', 'yx_sedutaSuiTalloni']));
-  const hold = (m: Move) => {
+  const hold = (m: Move, phase: Phase) => {
     const deep = yin && m.intensity >= 1.5 && m.frames.length === 1;
-    const s = deep ? b.rng.int(110, 150) : somatic ? b.rng.int(55, 90) : b.rng.int(50, 80);
+    // (Down Dog's yin ends lying on the back in long holds: happy baby, waterfall, about a minute and a half)
+    const s = deep ? b.rng.int(110, 150) : yin && phase === 'cooldown' ? b.rng.int(90, 120) : somatic ? b.rng.int(55, 90) : b.rng.int(50, 80);
     return Math.min(Math.round(s * paceMul * HOLD_STEP[b.cfg.holdStep ?? 2]), b.maxHold(m));
   };
   blocks.forEach(({ pos, share, only }, bi) => {
     const phase: Phase = bi < 2 ? 'warmup' : bi === blocks.length - 1 ? 'cooldown' : 'floor';
     const end = b.time() + share * budget;
     const p = pool(b, pos, 0, yin ? 3 : 2.2).filter(
-      (m) => !anchors.has(m.id) && !b.used.has(m.id) && (!only || only(m)) && !(phase === 'cooldown' && notCalming(m)),
+      // (yin holds still shapes only: no leg swings or lifts)
+      (m) => !anchors.has(m.id) && !b.used.has(m.id) && (!only || only(m)) && !(phase === 'cooldown' && notCalming(m)) && !(yin && m.frames.length > 1),
     );
     const picks: { m: Move; d: number }[] = [];
     let t = b.time();
     while (t < end) {
       const m = b.pick(p.filter((x) => !picks.some((k) => k.m === x)), yin ? 1.6 : 1.1);
       if (!m) break;
-      const d = hold(m);
+      const d = hold(m, phase);
       const n = m.bilateral ? 2 : 1;
       if (t + d * n > end + 20 && picks.length) {
         b.used.delete(m.id);
@@ -1041,6 +1113,18 @@ function ashtangaFloor(b: Builder, budget: number) {
   }
 }
 
+/**
+ * Down Dog's pelvic floor block (prenatal from the second trimester, and after birth): first breathing
+ * with awareness of the pelvic floor, then one lifting exercise; seated when pregnant, lying on the back
+ * with the knees bent after birth.
+ */
+function pelvicFloorBlock(b: Builder, len: number, phase: Phase) {
+  const supine = b.mode === 'postnatal';
+  const ex = b.rng.pick(supine ? ['pelvicFloorReleaseSupine', 'pelvicFloorLiftReleaseSupine'] : ['pelvicFloorLift', 'pelvicFloorRelease', 'pelvicFloorLiftRelease']);
+  b.add(supine ? 'pelvicFloorBreathSupine' : 'pelvicFloorBreath', len * 0.45, phase, { flex: false });
+  b.add(ex, len * 0.55, phase, { flex: false });
+}
+
 export function generateYoga(cfg: YogaConfig, seed: number): Session {
   if (cfg.style === 'nidra') throw new Error('use generateNidra');
   const b = new Builder(cfg, seed);
@@ -1049,8 +1133,11 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
   const total = Math.max(5, cfg.minutes) * 60;
   // standing and chair rests stay short: nobody lies down
   const savCap = mode === 'standing' ? 120 : mode === 'chair' ? 240 : Infinity;
-  const sav = Math.round(Math.min(cfg.savasanaMin * 60, total * 0.4, savCap));
-  const body = total - sav;
+  // (Down Dog adds the final rest to the length chosen: a 20-minute class with 2 minutes of savasana lasts 22)
+  // (with the final rest set to none it still closes with half a minute of rest, inside the length)
+  const brief = cfg.savasanaMin * 60 < 10 && mode !== 'hot26' ? 30 : 0;
+  const sav = brief || Math.round(Math.min(cfg.savasanaMin * 60, savCap));
+  const body = total - brief;
 
   const split = { ...((mode && MODE_SPLIT[mode]) || SPLIT[b.style]) };
   const wm = { none: 0, standard: 1, extended: 1.8 } as const;
@@ -1062,23 +1149,54 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
     split.standing -= split.salutations;
     split.salutations *= 2;
   }
+  // (a short Down Dog vinyasa or hatha keeps to the standing part and goes straight to the cool-down)
+  if (((b.style === 'vinyasa' || b.style === 'hatha') && !mode) || mode === 'power') {
+    // (Down Dog's short power flow skips the salutation: from down dog straight into the flows)
+    if (mode === 'power' && total < 30 * 60) {
+      split.standing += split.salutations;
+      split.salutations = 0;
+    }
+  }
+  if ((b.style === 'vinyasa' || b.style === 'hatha') && !mode && total < 30 * 60) {
+    const k = total <= 15 * 60 ? 1 : 0.75;
+    split.standing += split.floor * k;
+    split.floor *= 1 - k;
+  }
   const sum = Object.values(split).reduce((a, x) => a + x, 0);
-  const budget = (p: Phase) => (split[p] / sum) * body;
+  // (Down Dog's prenatal from the second trimester and postnatal: about three minutes of pelvic floor
+  // work in a twenty-minute practice, taken from the floor part)
+  const late = lateTrimester(mode, cfg.trimester);
+  const pfLen = (late || mode === 'postnatal') && body >= 8 * 60 ? Math.round(Math.min(180, Math.max(70, body * 0.14))) : 0;
+  // (after birth it also breathes into the deep core right after the centering)
+  const coreLen = mode === 'postnatal' && body >= 8 * 60 ? 50 : 0;
+  const budget = (p: Phase) => {
+    const x = (split[p] / sum) * body;
+    if (p === 'floor') return Math.max(0, x - pfLen);
+    return p === 'warmup' ? Math.max(0, x - coreLen) : x;
+  };
 
   // centering
   const centerPose =
     mode === 'standing' || mode === 'hot26' ? 'tadasana'
     : mode === 'chair' ? chairRest().id
     : mode === 'somatic' ? (YOGA_BY_ID.yx_posizioneSupinaConGinocchiaPiegate ? 'yx_posizioneSupinaConGinocchiaPiegate' : 'easySeat')
-    : mode === 'prenatal' ? 'easySeat'
+    // (Down Dog's prenatal: from the second trimester it opens in child's pose, before lying back)
+    : late ? 'child'
+    : mode === 'prenatal' || mode === 'postnatal' ? (b.style === 'gentle' || b.style === 'restorative' || mode === 'postnatal' ? 'recliningBound' : 'easySeat')
     : b.style === 'sunSalutation' ? 'tadasana'
-    // (Down Dog's restorative, yin, hatha and gentle all begin lying in reclined bound angle)
-    : b.style === 'restorative' || ((b.style === 'hatha' || b.style === 'gentle' || b.style === 'yin') && !mode) || mode === 'power' || cfg.wake ? 'recliningBound' : 'easySeat';
+    // (Down Dog's restorative, yin, hatha, gentle and vinyasa all begin lying in reclined bound angle)
+    // (gentle also opens in child's pose)
+    : b.style === 'gentle' && !mode && !cfg.wake && b.rng.chance(0.5) ? 'child'
+    : b.style === 'restorative' || ((b.style === 'hatha' || b.style === 'gentle' || b.style === 'yin' || b.style === 'vinyasa') && !mode) || mode === 'power' || cfg.wake ? 'recliningBound' : 'easySeat';
   b.add(centerPose, Math.max(20, Math.min(budget('centering'), 120)), 'centering', {
     pre: `${ph('welcome', L)} ${ph('arrive', L)}`,
     // Hot 26 opens with its standing breath in mountain pose, a fixed minute or so
     ...(mode === 'hot26' ? { flex: false, dur: Math.min(90, Math.max(30, body * 0.03)) } : {}),
   });
+
+  if (coreLen && YOGA_BY_ID.transverseBreath) b.add('transverseBreath', coreLen, 'warmup', { flex: false });
+  // (the restorative practices take the pelvic floor block early, about a quarter of the way in)
+  const pfEarly = pfLen > 0 && b.style === 'restorative';
 
   // Down Dog's yin, restorative and somatic: the whole practice on the floor in position blocks
   const ddFloor = ((b.style === 'yin' || b.style === 'restorative') && !mode) || mode === 'somatic';
@@ -1088,12 +1206,17 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
   if (!ddFloor && budget('warmup') > 15) {
     const soft = ['yin', 'restorative'].includes(b.style);
     // (Down Dog's hatha and gentle warm up lying on the back, then on all fours)
-    const ddSoft = ((b.style === 'hatha' || b.style === 'gentle') && !mode) || mode === 'power';
+    const ddSoft = ((b.style === 'hatha' || b.style === 'gentle' || b.style === 'vinyasa') && !mode) || mode === 'power';
     // (wake-up: lying on the back, then sitting, then on all fours)
-    const pos: Position[] = mode === 'standing' ? ['standing'] : mode === 'chair' ? ALL_POS : cfg.wake ? ['supine', 'seated', 'kneeling'] : soft ? ['seated', 'supine', 'kneeling'] : ddSoft ? ['supine', 'kneeling'] : ['kneeling', 'seated', 'supine', 'standing'];
+    // (Down Dog's gentle warms up sitting — folds, shoulders, leg swings — then on all fours)
+    const pos: Position[] = mode === 'standing' ? ['standing'] : mode === 'chair' ? ALL_POS : cfg.wake ? ['supine', 'seated', 'kneeling'] : soft ? ['seated', 'supine', 'kneeling'] : b.style === 'gentle' && !mode ? ['seated', 'kneeling'] : ddSoft ? ['supine', 'kneeling'] : ['kneeling', 'seated', 'supine', 'standing'];
     // chair warm-up: neck, shoulders, breath; folds, twists and hip openers come later
     fillPhase(b, 'warmup', budget('warmup'), pos, mode === 'chair' ? 0 : 0.5, mode === 'chair' ? 1.4 : 2.5, 1.5);
+    // (Down Dog's vinyasa and hatha warm-ups end from all fours in a long down dog)
+    if (((b.style === 'vinyasa' || b.style === 'hatha' || b.style === 'gentle') && !mode) || mode === 'power') b.add('downDog', b.breath * (b.style === 'gentle' ? 4 : 6), 'warmup');
   }
+
+  if (pfEarly) pelvicFloorBlock(b, pfLen, 'warmup');
 
   // salutations
   if (budget('salutations') > 20) {
@@ -1124,6 +1247,9 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
     else standingPhase(b, budget('standing'));
   }
 
+  // (the other prenatal and postnatal practices: past the middle, before the floor poses)
+  if (pfLen && !pfEarly) pelvicFloorBlock(b, pfLen, 'floor');
+
   // floor
   if (!ddFloor && mode !== 'hot26' && budget('floor') > 20) {
     if (b.style === 'ashtanga') ashtangaFloor(b, budget('floor'));
@@ -1148,10 +1274,12 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
 
   // cool-down
   if (!ddFloor && budget('cooldown') > 15) {
-    const pos: Position[] = mode === 'standing' ? ['standing'] : mode === 'chair' ? ALL_POS : mode === 'power' ? ['seated', 'kneeling', 'supine'] : ['seated', 'supine'];
+    // (Down Dog's vinyasa and hatha cool down with hips, hamstrings and twists, ending on the back)
+    const vin = (b.style === 'vinyasa' || b.style === 'hatha' || b.style === 'gentle') && !mode;
+    const pos: Position[] = mode === 'standing' ? ['standing'] : mode === 'chair' ? ALL_POS : mode === 'power' || vin ? ['seated', 'kneeling', 'supine'] : ['seated', 'supine'];
     // (Down Dog's power cool-down: hips, hamstrings and twists, no neck or arm stretches)
     const lower = (m: Move) => m.frames.length === 1 && !/polsi|polso/i.test(m.id) && m.focus.some((f) => f === 'hipOpeners' || f === 'hamstrings' || f === 'quads' || f === 'twists' || f === 'hipFlexors');
-    fillPhase(b, 'cooldown', budget('cooldown'), pos, mode === 'chair' ? 0 : 0.5, mode === 'chair' ? 2.5 : mode === 'power' ? 3 : 2, 1, mode === 'power' ? lower : undefined);
+    fillPhase(b, 'cooldown', budget('cooldown'), pos, mode === 'chair' ? 0 : 0.5, mode === 'chair' ? 2.5 : mode === 'power' ? 3 : 2, 1, mode === 'power' || vin ? lower : undefined);
   }
 
   // fit to exact duration by scaling flexible holds
@@ -1181,7 +1309,7 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
   // sensible hold; only when every hold is at its cap (pool exhausted) do the caps give way
   const fit = (cap: boolean) => {
     const top = (d: Draft) =>
-      d.phase === 'centering' ? Math.max(d.dur, 150) : Math.max(lo(d), cap ? Math.min(d.cap ?? Infinity, b.maxHold(d.move)) : b.hardMaxHold(d.move));
+      d.phase === 'centering' ? Math.min(Math.max(d.dur, 150), b.hardMaxHold(d.move)) : Math.max(lo(d), cap ? Math.min(d.cap ?? Infinity, b.maxHold(d.move)) : b.hardMaxHold(d.move));
     const len = (f: number, d: Draft) => (d.flex ? Math.min(Math.max(lo(d), d.dur * f), top(d)) : d.dur);
     const at = (f: number) => b.drafts.reduce((a, d) => a + len(f, d), 0);
     let hi = 1;
@@ -1260,12 +1388,12 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
 
   if (sav >= 10) {
     const sav = restLen;
-    const rest = yogaRestMove(mode);
+    const rest = yogaRestMove(mode, cfg.trimester);
     const lying = rest.position === 'supine';
-    const intro = mode && REST_INTRO[mode];
+    const intro = mode && (mode !== 'prenatal' || late) && REST_INTRO[mode];
     const restCues = [
       { at: 0, text: intro ? tr(intro, L) : ph('savasanaIntro', L) },
-      ...(sav >= 60 ? [{ at: sav - 28, text: lying && mode !== 'prenatal' ? ph('wakeUp', L) : tr(REST_RETURN, L) }] : []),
+      ...(sav >= 60 ? [{ at: sav - 28, text: lying && !late ? ph('wakeUp', L) : tr(REST_RETURN, L) }] : []),
       { at: Math.max(sav - 8, 1), text: ph('namaste', L) },
     ];
     const last = segments[segments.length - 1];

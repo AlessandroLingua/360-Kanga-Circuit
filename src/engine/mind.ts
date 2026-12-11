@@ -6,6 +6,7 @@ import { Rng } from './rng';
 import { MED_THEMES, THEME_TEXT, type MedThemeChoice } from './themes';
 import type { Cue, Lang, Segment, Session } from './types';
 import { medText } from '../i18n/catalog/meditation';
+import { breathPatternOf, breathworkSegments, type BreathChoice } from './breathwork';
 
 /** Scripts are authored in en/it; es/fr/de/pt are translated line by line from English. */
 const localize = (segs: Segment[], lang: Lang): Segment[] =>
@@ -81,10 +82,15 @@ const NIDRA = {
     { en: 'Now watch the dark space behind the closed eyes. Notice any light, colour or shape, without holding on to it.', it: 'Ora osserva lo spazio scuro dietro gli occhi chiusi. Nota luci, colori o forme, senza trattenerli.' },
   ] as Bi[],
   visualIntro: { en: 'Now let images pass through the mind. Visualise them as clearly as you can, without effort.', it: 'Ora lascia passare delle immagini nella mente. Visualizzale il più chiaramente possibile, senza sforzo.' } as Bi,
+  stopCount: { en: 'Now stop counting, and simply rest with the breath.', it: 'Ora smetti di contare e resta semplicemente con il respiro.' } as Bi,
+  rest: { en: 'Now rest here, still and quiet, doing nothing at all.', it: 'Ora riposa qui, immobile e in silenzio, senza fare nulla.' } as Bi,
   sankalpaReturn: { en: 'Now remember your sankalpa, the intention you made at the beginning. Repeat it three times.', it: 'Ora ricorda il tuo sankalpa, l\'intenzione espressa all\'inizio. Ripetilo tre volte.' } as Bi,
   wake: { en: 'Slowly become aware of the body again, of the floor beneath you, of the room around you. Move the fingers and toes. When you are ready, roll to one side and open your eyes. Yoga Nidra is complete.', it: 'Lentamente torna consapevole del corpo, del pavimento sotto di te, della stanza intorno. Muovi le dita delle mani e dei piedi. Quando sei pronto, rotola su un fianco e apri gli occhi. Lo Yoga Nidra è concluso.' } as Bi,
   sleep: { en: 'There is nothing left to do. Let the practice dissolve and allow yourself to drift into deep, restful sleep.', it: 'Non c\'è più nulla da fare. Lascia che la pratica si dissolva e permetti a te stesso di scivolare in un sonno profondo e riposante.' } as Bi,
 };
+
+/** Down Dog's Yoga Nidra adds two minutes of rest (its default savasana) before waking up. */
+export const NIDRA_REST = 120;
 
 const seg = (title: string, phase: string, duration: number, cues: Cue[], kind: Segment['kind'] = 'audio'): Segment => ({
   kind,
@@ -108,7 +114,9 @@ export function generateNidra(minutes: number, sleep: boolean, lang: Lang, seed:
   // Down Dog's Yoga Nidra: settling, tensing and releasing the body, the intention, two or three rounds
   // of rotation of consciousness, the front of the body, right and left in turn, whole sections, the eyebrow
   // centre, quick images, opposites, the breath and the intention again, then waking up (or sleep)
-  const parts = { settle: 0.04, tense: 0.1, sankalpa: 0.025, rotation: 0.34, front: 0.04, sides: 0.2, sections: 0.03, brow: 0.03, visual: 0.05, opposites: 0.04, breath: 0.02, sankalpa2: 0.02, end: 0.065 };
+  // (Down Dog gives the breath a long part: counting the breaths down from twenty-seven, the first few
+  // guided, the rest alone; then, unless it ends in sleep, two minutes of rest before waking up)
+  const parts = { settle: 0.04, tense: 0.08, sankalpa: 0.025, rotation: 0.25, front: 0.04, sides: 0.13, sections: 0.03, brow: 0.03, visual: 0.05, opposites: 0.04, breath: 0.2, sankalpa2: 0.02, end: 0.065 };
   const d = (k: keyof typeof parts) => T * parts[k];
   const rightParts = NIDRA.bodyParts[L];
   const leftParts = rightParts.map((p) => (L === 'en' ? p.replace('right', 'left') : p.replace('destr', 'sinistr')));
@@ -135,8 +143,13 @@ export function generateNidra(minutes: number, sleep: boolean, lang: Lang, seed:
     seg(T_('Eyebrow centre', 'Centro delle sopracciglia'), 'brow', d('brow'), spread(NIDRA.brow.map((x) => x[L]), d('brow'))),
     seg(T_('Visualisation', 'Visualizzazione'), 'visual', d('visual'), spread([NIDRA.visualIntro[L], ...imgs], d('visual'))),
     seg(T_('Opposites', 'Opposti'), 'opposites', d('opposites'), [{ at: 1, text: r.pick(NIDRA.opposites)[L] }]),
-    seg(T_('Breath', 'Respiro'), 'breath', d('breath'), [{ at: 1, text: r.pick(NIDRA.breath.slice(1))[L] }]),
+    seg(T_('Breath', 'Respiro'), 'breath', d('breath'), [
+      { at: 1, text: NIDRA.breath[1][L] },
+      { at: Math.min(30, d('breath') * 0.15), text: NIDRA.breath[0][L] },
+      ...(d('breath') >= 150 ? [{ at: d('breath') - 15, text: NIDRA.stopCount[L] }] : []),
+    ]),
     seg('Sankalpa', 'sankalpa', d('sankalpa2'), [{ at: 1, text: NIDRA.sankalpaReturn[L] }]),
+    ...(sleep ? [] : [seg(T_('Rest', 'Riposo'), 'rest', NIDRA_REST, [{ at: 1, text: NIDRA.rest[L] }])]),
     seg(sleep ? T_('Sleep', 'Sonno') : T_('Return', 'Ritorno'), 'end', d('end'), [{ at: 1, text: (sleep ? NIDRA.sleep : NIDRA.wake)[L] }]),
   ];
   return {
@@ -156,14 +169,9 @@ export function generateNidra(minutes: number, sleep: boolean, lang: Lang, seed:
 
 // ───────────────────────────── Meditation ─────────────────────────────
 
-export type MeditationGoal = 'sleep' | 'stress' | 'focus' | 'breath' | 'timer' | 'walk';
-export type BreathPattern = 'box' | '478' | 'coherent' | 'calm';
-export const BREATH_PATTERNS: Record<BreathPattern, number[]> = {
-  box: [4, 4, 4, 4],
-  '478': [4, 7, 8, 0],
-  coherent: [5.5, 0, 5.5, 0],
-  calm: [4, 0, 6, 0],
-};
+export type MeditationGoal = 'sleep' | 'stress' | 'focus' | 'breath' | 'walk';
+/** Down Dog's breathing exercises (see breathwork.ts); 'coherent' is kept for older saved settings. */
+export type BreathPattern = BreathChoice | 'coherent';
 
 export interface MeditationConfig {
   goal: MeditationGoal;
@@ -171,8 +179,6 @@ export interface MeditationConfig {
   /** seconds of silence between guidance lines */
   silence: number;
   pattern: BreathPattern;
-  /** timer: interval bell in minutes (0 = only start/end) */
-  bellMinutes: number;
   lang: Lang;
   /** Theme woven into guided meditations ('any' = a different one each session). */
   theme?: MedThemeChoice;
@@ -180,15 +186,20 @@ export interface MeditationConfig {
   guidance?: number;
   /** One longer silent stretch in seconds; undefined = chosen from the length. */
   longSilence?: number;
+  /** (sitting or sleep) open with a short breathing practice and a breath hold, as Down Dog's
+   *  "with breathwork" meditations do; the breathing follows `pattern`. */
+  breathwork?: boolean;
+  /** guided breathing: the longest breath hold in seconds (0 = none); 20 by default, as in Down Dog */
+  holdSeconds?: number;
 }
 
 /** Seconds between guidance lines for each "Proporzione guida" step. */
 export const GUIDANCE_GAP = [70, 45, 28, 16, 8];
 export const autoLongSilence = (minutes: number) => Math.round(Math.max(30, Math.min(300, minutes * 60 * 0.15)) / 30) * 30;
 
-export const DEFAULT_MEDITATION: MeditationConfig = { goal: 'stress', minutes: 10, silence: 30, pattern: 'box', bellMinutes: 0, lang: 'it' };
+export const DEFAULT_MEDITATION: MeditationConfig = { goal: 'stress', minutes: 10, silence: 30, pattern: 'calm', lang: 'it' };
 
-const MED: Record<Exclude<MeditationGoal, 'timer'>, { intro: Bi[]; body: Bi[]; close: Bi[] }> = {
+const MED: Record<MeditationGoal, { intro: Bi[]; body: Bi[]; close: Bi[] }> = {
   sleep: {
     intro: [{ en: 'Lie down comfortably and let the day come to an end. There is nowhere else to be.', it: 'Sdraiati comodamente e lascia che la giornata si concluda. Non c\'è nessun altro posto in cui essere.' }],
     body: [
@@ -262,7 +273,53 @@ const BREATH_HOLD = {
   rest: { en: 'Rest, breathing naturally, before the next round.', it: 'Riposa, respirando in modo naturale, prima del prossimo giro.' } as Bi,
   reflect: { en: 'Before you finish, notice how you feel now compared with the start.', it: 'Prima di concludere, nota come ti senti adesso rispetto all\'inizio.' } as Bi,
 };
+/** Down Dog's meditations with breathwork: the plan told before, then a breath hold, and letting go. */
+const BREATH_MED = {
+  plan: { en: 'We will begin with a short breathing practice: follow the rhythm on the screen with the voice. Then we will hold the breath for a moment, and move into a guided meditation.', it: 'Inizieremo con una breve pratica di respirazione: segui il ritmo sullo schermo insieme alla voce. Poi tratterremo il respiro per un momento, e passeremo a una meditazione guidata.' } as Bi,
+  planSleep: { en: 'First we will calm the body and the mind with the breath, following the rhythm on the screen. Then a short breath hold, and then we will move into a meditation for sleep.', it: 'Prima calmeremo il corpo e la mente con il respiro, seguendo il ritmo sullo schermo. Poi una breve sospensione del respiro, e poi passeremo a una meditazione per dormire.' } as Bi,
+  begin: { en: 'When you are ready, let\'s begin.', it: 'Quando sei pronto, cominciamo.' } as Bi,
+  holdIn: { en: 'Now release the rhythm. Breathe in deeply… and out completely. Breathe in once more, and hold the breath at the top, for about twenty seconds.', it: 'Ora lascia andare il ritmo. Inspira profondamente… ed espira completamente. Inspira ancora una volta e trattieni il respiro in alto, per una ventina di secondi.' } as Bi,
+  holdOut: { en: 'Now breathe out all the way and hold the breath out, just ten seconds.', it: 'Ora espira fino in fondo e trattieni il respiro a polmoni vuoti, solo dieci secondi.' } as Bi,
+  outAll: { en: 'And breathe out completely.', it: 'Ed espira completamente.' } as Bi,
+  big: { en: 'Take a big, deep breath in… and breathe out completely.', it: 'Fai un\'inspirazione grande e profonda… ed espira completamente.' } as Bi,
+  letGo: { en: 'And now let everything go.', it: 'E ora lascia andare tutto.' } as Bi,
+  notice: { en: 'For a moment, simply notice how you are today. Whatever is here, just notice it, and breathe.', it: 'Per un momento nota semplicemente come stai oggi. Qualsiasi cosa ci sia, notala e respira.' } as Bi,
+  relaxed: { en: 'Notice how relaxed the body has become.', it: 'Nota quanto si è rilassato il corpo.' } as Bi,
+};
+
+/** Down Dog's walking meditation: start walking at an easy pace; at the end, keep walking if you like. */
+const WALK_MED = {
+  start: { en: 'Today we simply begin to walk. Find a comfortable pace, and keep walking.', it: 'Oggi iniziamo semplicemente a camminare. Trova un\'andatura comoda, e continua a camminare.' } as Bi,
+  end: { en: 'We are coming to the end of our time together. Feel free to keep walking for as long as you like.', it: 'Stiamo arrivando alla fine del nostro tempo insieme. Sentiti libero di continuare a camminare quanto vuoi.' } as Bi,
+};
+
 /** The short body scan and the two deep breaths that open Down Dog's sitting meditations; the sleep count down. */
+/**
+ * Down Dog's sitting meditations: a welcome and a one-line preview of the theme, settling the posture
+ * line by line; near the end the theme told in one go, a moment of letting the mind roam free, then
+ * back to the body and the room, a last word on the theme and a goodbye.
+ */
+const MED_SIT = {
+  welcome: { en: 'Welcome.', it: 'Benvenuti.' } as Bi,
+  settle: [
+    { en: 'Sit comfortably, on a cushion or a chair, wherever you can stay still for a while.', it: 'Siediti comodamente, su un cuscino o una sedia, dove puoi restare fermo per un po\'.' },
+    { en: 'Lengthen the spine, as if the crown of the head were drawn gently upward.', it: 'Allunga la colonna, come se la sommità della testa venisse tirata dolcemente verso l\'alto.' },
+    { en: 'Let the shoulders drop away from the ears.', it: 'Lascia scendere le spalle, lontano dalle orecchie.' },
+    { en: 'Soften the face, the jaw, the small muscles around the eyes.', it: 'Ammorbidisci il viso, la mascella, i piccoli muscoli intorno agli occhi.' },
+    { en: 'When you are ready, let the eyes close.', it: 'Quando sei pronto, lascia che gli occhi si chiudano.' },
+    { en: 'Set aside whatever you do not need right now, and arrive in this moment.', it: 'Metti da parte ciò che adesso non ti serve, e arriva in questo momento.' },
+  ] as Bi[],
+  free: { en: 'Now release your focus and let the mind go wherever it wants.', it: 'Ora lascia andare la concentrazione e permetti alla mente di andare dove vuole.' } as Bi,
+  back: [
+    { en: 'Now bring your attention back to the body.', it: 'Ora riporta l\'attenzione al corpo.' },
+    { en: 'Notice the sounds around you.', it: 'Nota i suoni intorno a te.' },
+    { en: 'Slowly start to move the fingers and the toes.', it: 'Inizia piano a muovere le dita delle mani e dei piedi.' },
+    { en: 'When you are ready, open your eyes.', it: 'Quando sei pronto, apri gli occhi.' },
+  ] as Bi[],
+  recap: { en: 'Take with you what you explored today.', it: 'Porta con te ciò che hai esplorato oggi.' } as Bi,
+  bye: { en: 'Until next time.', it: 'Alla prossima.' } as Bi,
+};
+
 const MED_SCAN = {
   intro: { en: 'Now bring your attention to the body, resting on each part as it is named.', it: 'Ora porta l\'attenzione al corpo, soffermandoti su ogni parte che viene nominata.' } as Bi,
   parts: {
@@ -291,59 +348,45 @@ export function generateMeditation(cfg: MeditationConfig, seed: number): Session
   const T = Math.max(1, cfg.minutes) * 60;
   const segs: Segment[] = [];
 
-  if (cfg.goal === 'timer') {
-    segs.push({ kind: 'audio', title: 'Timer', phase: 'timer', duration: T, intensity: 0, cues: [], bellEvery: cfg.bellMinutes * 60 || undefined });
-  } else if (cfg.goal === 'breath') {
-    // Down Dog's guided breathing: settle and explain, then rounds of the breathing pattern, each
-    // closed by a breath held out after a full exhale (a little longer every round) and a short
-    // rest; at the end, a moment to notice how you feel
-    const pat = BREATH_PATTERNS[cfg.pattern];
-    const intro = Math.min(20, T * 0.1);
-    const outro = Math.min(30, T * 0.1);
-    const work = T - intro - outro;
-    const rounds = work >= 150 ? Math.max(1, Math.min(4, Math.floor(work / 200))) : 0;
-    segs.push(seg(L === 'it' ? 'Introduzione' : 'Intro', 'intro', intro, [{ at: 0.5, text: MED.breath.intro[0][L] }]));
-    const breathSeg = (d: number): Segment => ({ kind: 'breath', title: L === 'it' ? 'Respirazione guidata' : 'Guided breathing', phase: 'breath', duration: Math.round(d), intensity: 0.1, cues: [], pattern: pat });
-    if (!rounds) segs.push(breathSeg(work));
-    else {
-      const holds = Array.from({ length: rounds }, (_, k) => 20 + 5 * k);
-      const rest = 15;
-      const each = (work - holds.reduce((a, x) => a + x + 12, 0) - rest * (rounds - 1)) / rounds;
-      holds.forEach((h, k) => {
-        segs.push(breathSeg(each));
-        segs.push(seg(L === 'it' ? 'Sospensione del respiro' : 'Breath hold', 'hold', h + 12, [{ at: 0.5, text: BREATH_HOLD.out[L] }, { at: h + 6, text: BREATH_HOLD.release[L] }]));
-        if (k < rounds - 1) segs.push(seg(L === 'it' ? 'Pausa' : 'Rest', 'rest', rest, [{ at: 0.5, text: BREATH_HOLD.rest[L] }]));
-      });
-    }
-    segs.push(seg(L === 'it' ? 'Chiusura' : 'Close', 'close', outro, [{ at: 0.5, text: MED.breath.close[0][L] }, ...(outro >= 20 ? [{ at: outro / 2, text: BREATH_HOLD.reflect[L] }] : [])]));
-    // rounding: the last breathing stretch takes up the seconds left over
-    const lastBreath = [...segs].reverse().find((x) => x.kind === 'breath');
-    if (lastBreath) lastBreath.duration += Math.round(T - segs.reduce((a, x) => a + x.duration, 0));
+  if (cfg.goal === 'breath') {
+    segs.push(...breathworkSegments({ minutes: cfg.minutes, choice: cfg.pattern, hold: cfg.holdSeconds ?? 20, guidance: cfg.guidance ?? 2, lang: cfg.lang }, r));
   } else {
     // Down Dog's guided meditations: settle, then (sleep) tense and release the body; the theme told
-    // in one go (before the walk's own guidance at the start of a sitting meditation, at the end of a
-    // walk); (sitting) a short body scan and two deep breaths; then the practice itself, the guidance
-    // growing sparser as it goes; (sleep) a stream of images and a count down from ten, into sleep
+    // in one go (near the end of a sitting meditation, after the first minute of a walk, up front
+    // with breathwork); (sitting) a short body scan and two deep breaths; then the practice itself,
+    // the guidance growing sparser as it goes; (sleep) a stream of images and a count down from ten
     const bank = MED[cfg.goal];
     const sleep = cfg.goal === 'sleep';
     const walk = cfg.goal === 'walk';
     const sit = !sleep && !walk;
     const themeId = cfg.theme === 'any' ? r.pick([...MED_THEMES]) : cfg.theme && cfg.theme !== 'none' ? cfg.theme : null;
     const theme = themeId ? THEME_TEXT[themeId] : null;
-    const intro = Math.min(45, T * 0.12);
-    const close = Math.min(40, T * 0.1);
+    // (a sitting meditation settles line by line, and closes coming back to the room; a walk
+    // likewise opens with a welcome and tells its theme after the first minute of walking)
+    const full = (sit || walk) && T >= 300;
+    // (with breathwork: the plan of the practice, about two and a half minutes of breathing, then a
+    // breath hold, all before the meditation; held in then out from fifteen minutes, sitting)
+    const bw = !!cfg.breathwork && !walk && T >= 300;
+    const head = bw ? { plan: Math.min(sleep ? 50 : 45, T * 0.08), breath: Math.min(140, T * 0.22), hold: sleep ? 50 : T >= 900 ? 70 : 50 } : { plan: 0, breath: 0, hold: 0 };
+    const headDur = head.plan + head.breath + head.hold;
+    // (Down Dog's sleep meditation settles lying down, then a minute or two of breathing with a longer exhale)
+    const intro = walk && full ? Math.min(90, T * 0.15) : full ? Math.min(bw ? 45 : 80, T * 0.13) : sleep && T >= 600 ? Math.min(bw ? 50 : 140, T * 0.12) : Math.min(45, T * 0.12);
+    const close = walk && full ? Math.min(45, T * 0.08) : full ? Math.min(60, T * 0.1) : Math.min(40, T * 0.1);
+    const free = full ? Math.min(40, T * 0.07) : 0;
     // the extra sections, scaled down together when the practice is short
     const want = {
-      release: sleep ? Math.min(T * 0.18, 9 * 50) : 0,
-      theme: theme ? Math.min(T * 0.1, 150) : 0,
-      scan: sit ? Math.min(T * 0.08, 100) : 0,
-      images: sleep ? Math.min(T * 0.12, 150) : 0,
-      count: sleep ? Math.min(T * 0.08, 150) : 0,
+      release: sleep && !bw ? Math.min(T * 0.18, 9 * 50) : 0,
+      // (a walk's theme runs about three minutes; with breathwork, about two and a half, up front)
+      theme: theme ? Math.min(T * (walk && full ? 0.3 : full || bw ? 0.25 : 0.1), walk && full ? 180 : bw && sleep ? 180 : 150) : 0,
+      scan: sit && (!bw || T >= 900) ? Math.min(T * 0.08, bw ? 120 : 100) : bw && sleep ? Math.min(T * 0.08, 110) : 0,
+      images: sleep && !bw ? Math.min(T * 0.12, 150) : 0,
+      // (the count down from ten is slow, a number every fifteen to twenty seconds)
+      count: sleep ? Math.min(T * 0.18, 300) : 0,
     };
     const extra = Object.values(want).reduce((a, x) => a + x, 0);
-    const f = Math.min(1, (T * 0.55 - intro - close) / Math.max(1, extra));
+    const f = Math.min(1, (T * (bw ? 0.75 : 0.55) - intro - close - headDur) / Math.max(1, extra));
     const dur = (k: keyof typeof want) => Math.round(want[k] * Math.max(0, f));
-    const body = T - intro - close - (Object.keys(want) as (keyof typeof want)[]).reduce((a, k) => a + dur(k), 0);
+    const body = T - intro - close - free - Math.round(head.plan) - Math.round(head.breath) - head.hold - (Object.keys(want) as (keyof typeof want)[]).reduce((a, k) => a + dur(k), 0);
     const goalLines = walk ? [...bank.body, ...r.shuffle(bank.body.slice(1))] : r.shuffle(bank.body);
     const lines = goalLines;
     const gap = cfg.guidance !== undefined ? GUIDANCE_GAP[Math.max(0, Math.min(4, cfg.guidance))] : cfg.silence;
@@ -376,29 +419,72 @@ export function generateMeditation(cfg: MeditationConfig, seed: number): Session
     const T_ = (en: string, it: string) => (L === 'it' ? it : en);
     const themeSeg = () => {
       if (!theme || dur('theme') < 20) return;
-      const said = [theme.intro, ...r.shuffle(theme.body).slice(0, Math.max(1, Math.min(4, Math.floor(dur('theme') / 30))))].map((x) => x[L]);
+      // (the opening already previewed the theme when the talk comes near the end)
+      const said = [...(full ? [] : [theme.intro]), ...r.shuffle(theme.body).slice(0, Math.max(1, Math.min(full ? 5 : 4, Math.floor(dur('theme') / 25))))].map((x) => x[L]);
       segs.push(seg(T_('Theme', 'Tema'), 'theme', dur('theme'), spread(said, dur('theme'))));
     };
-    segs.push(seg(T_('Intro', 'Introduzione'), 'intro', intro, [{ at: 0.5, text: bank.intro[0][L] }]));
+    if (walk && full) {
+      // welcome, the theme in a line, then a minute or so of walking in silence
+      const said = [MED_SIT.welcome[L], ...(theme ? [theme.intro[L]] : []), bank.intro[0][L], WALK_MED.start[L]];
+      segs.push(seg(T_('Intro', 'Introduzione'), 'intro', intro, spread(said, Math.min(intro, 45))));
+    } else if (full) {
+      const settle = MED_SIT.settle.map((x) => x[L]);
+      const said = [MED_SIT.welcome[L], ...(theme ? [theme.intro[L]] : []), ...(bw ? [settle[0], settle[1], settle[2], settle[4]] : settle)];
+      segs.push(seg(T_('Intro', 'Introduzione'), 'intro', intro, spread(said, intro)));
+    } else if (sleep && bw) {
+      const said = [bank.intro[0][L], NIDRA.settle[1][L]];
+      segs.push(seg(T_('Intro', 'Introduzione'), 'intro', intro, spread(said, intro)));
+    } else if (sleep && T >= 600) {
+      const said = [bank.intro[0][L], NIDRA.settle[1][L], MED_SCAN.deep[L], bank.body[0][L], MED_SCAN.deep2[L]];
+      segs.push(seg(T_('Intro', 'Introduzione'), 'intro', intro, spread(said, intro)));
+    } else segs.push(seg(T_('Intro', 'Introduzione'), 'intro', intro, [{ at: 0.5, text: bank.intro[0][L] }]));
+    if (sit && bw) themeSeg();
+    if (bw) {
+      // the plan, the breathing (paced on screen), the breath hold and letting go
+      const plan = Math.round(head.plan);
+      segs.push(seg(T_('Breathing practice', 'Pratica di respirazione'), 'plan', plan, spread([...(sit ? [MED_SCAN.deep[L]] : []), (sleep ? BREATH_MED.planSleep : BREATH_MED.plan)[L], BREATH_MED.begin[L]], plan)));
+      segs.push({ kind: 'breath', title: T_('Guided breathing', 'Respirazione guidata'), phase: 'breath', duration: Math.round(head.breath), intensity: 0.1, cues: [], pattern: breathPatternOf(sleep ? '46' : cfg.pattern) });
+      const h = head.hold;
+      const said: Cue[] = sleep || h < 60
+        ? [{ at: 0.5, text: (sleep ? BREATH_MED.holdIn : BREATH_HOLD.out)[L] }, { at: 30, text: (sleep ? BREATH_MED.outAll : BREATH_MED.big)[L] }, { at: h - 12, text: BREATH_MED.letGo[L] }]
+        : [{ at: 0.5, text: BREATH_MED.holdIn[L] }, { at: 30, text: BREATH_MED.holdOut[L] }, { at: 45, text: BREATH_MED.big[L] }, { at: h - 12, text: BREATH_MED.letGo[L] }];
+      segs.push(seg(T_('Breath hold', 'Sospensione del respiro'), 'hold', h, said));
+    }
     if (sleep && dur('release') >= 30) {
       const tense = NIDRA.tense.map((x) => x[L]);
       const said = dur('release') >= 9 * 25 ? tense : [tense[0], tense[1], tense[6], tense[7]];
       segs.push(seg(T_('Tense and release', 'Contrai e rilascia'), 'release', dur('release'), spread(said, dur('release'))));
     }
-    if (!walk) themeSeg();
+    if (walk && full) themeSeg();
+    if (!walk && !full && !(sleep && bw)) themeSeg();
+    if (sleep && bw && dur('scan') >= 30) {
+      // (after the breathing: notice the relaxation, then look for any tension left and let it go)
+      segs.push(seg(T_('Body scan', 'Scansione del corpo'), 'scan', dur('scan'), spread([BREATH_MED.relaxed[L], MED_SCAN.intro[L], MED_SCAN.rest[L]], dur('scan'))));
+      themeSeg();
+    }
     if (sit && dur('scan') >= 30) {
       const parts = MED_SCAN.parts[L];
-      const said = [MED_SCAN.intro[L], ...parts.slice(Math.max(0, parts.length - Math.floor((dur('scan') - 25) / 6))), MED_SCAN.rest[L], MED_SCAN.deep[L], MED_SCAN.deep2[L]];
+      const said = [...(bw ? [BREATH_MED.notice[L]] : []), MED_SCAN.intro[L], ...parts.slice(Math.max(0, parts.length - Math.floor((dur('scan') - 25) / 6))), MED_SCAN.rest[L], ...(bw ? [] : [MED_SCAN.deep[L], MED_SCAN.deep2[L]])];
       segs.push(seg(T_('Body scan', 'Scansione del corpo'), 'scan', dur('scan'), spread(said, dur('scan'))));
     }
     segs.push(seg(T_('Practice', 'Pratica'), 'body', body, cues));
-    if (walk) themeSeg();
+    if (sit && full && !bw) themeSeg();
+    if (free) segs.push(seg(T_('Open mind', 'Mente libera'), 'free', free, [{ at: 0.5, text: MED_SIT.free[L] }]));
     if (sleep && dur('images') >= 30) {
       const imgs = r.shuffle(NIDRA.images[L]).slice(0, Math.max(4, Math.min(NIDRA.images[L].length, Math.floor(dur('images') / 8))));
       segs.push(seg(T_('Images', 'Immagini'), 'images', dur('images'), spread([NIDRA.visualIntro[L], ...imgs], dur('images'))));
     }
     if (sleep && dur('count') >= 30) segs.push(seg(T_('Counting down', 'Conto alla rovescia'), 'count', dur('count'), spread([MED_SCAN.count[L], ...MED_SCAN.numbers[L]], dur('count'))));
-    segs.push(seg(T_('Close', 'Chiusura'), 'close', close, [{ at: 0.5, text: bank.close[0][L] }]));
+    if (walk && full) {
+      const said = [WALK_MED.end[L], ...(theme ? [MED_SIT.recap[L]] : []), MED_SIT.bye[L]];
+      segs.push(seg(T_('Close', 'Chiusura'), 'close', close, spread(said, close)));
+    } else if (full) {
+      const said = [...MED_SIT.back.map((x) => x[L]), ...(theme ? [MED_SIT.recap[L]] : []), MED_SIT.bye[L]];
+      segs.push(seg(T_('Close', 'Chiusura'), 'close', close, spread(said, close)));
+    } else segs.push(seg(T_('Close', 'Chiusura'), 'close', close, [{ at: 0.5, text: bank.close[0][L] }]));
+    // sections too short to be said (and rounding) give their time back to the practice
+    const practice = segs.find((x) => x.phase === 'body');
+    if (practice) practice.duration += T - segs.reduce((a, x) => a + x.duration, 0);
   }
   return {
     id: `med-${seed}-${Date.now()}`,

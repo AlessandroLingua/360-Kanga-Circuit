@@ -62,7 +62,6 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
   const fired = useRef(new Set<string>());
   const music = useRef<MusicEngine | null>(null);
   const teacher = useRef<Teacher | null>(null);
-  const lastBell = useRef(-1);
   const breathPhase = useRef(-1);
   const subtitleUntil = useRef(0);
   // real time spent in each segment (skips and pauses don't count)
@@ -154,14 +153,8 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
           if (se - c.at < 2) say(c.text, k === 0 && c.at < 0.5);
         }
       });
-      // bells
-      if (seg.bellEvery) {
-        const n = Math.floor(se / seg.bellEvery);
-        if (n !== lastBell.current && n > 0) music.current?.bell('soft');
-        lastBell.current = n;
-      }
-      // spoken breath pattern (first cycles only, then on-screen only)
-      if (seg.kind === 'breath' && seg.pattern) {
+      // spoken breath pattern (first cycles only, then on-screen only), unless the segment has its own words
+      if (seg.kind === 'breath' && seg.pattern && !seg.cues.length) {
         const cyc = seg.pattern.reduce((a, b) => a + b, 0);
         const inCycle = se % cyc;
         let p = 0,
@@ -256,7 +249,6 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
     clock.current.base = offs[target];
     clock.current.t0 = performance.now();
     for (const k of [...fired.current]) if (Number(k.split(':')[0]) >= target) fired.current.delete(k);
-    lastBell.current = -1;
     setIdx(target);
     setElapsed(offs[target]);
   };
@@ -365,7 +357,6 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
     clock.current.base = e;
     clock.current.t0 = performance.now();
     for (const k of [...fired.current]) if (Number(k.split(':')[0]) >= i) fired.current.delete(k);
-    lastBell.current = -1;
     setIdx(i);
     setElapsed(e);
   };
@@ -606,7 +597,6 @@ function AudioVisual({ session, idx, se }: { session: Session; idx: number; se: 
     const rem = [a, a + b, a + b + c, cyc][p] - x;
     label = `${words[p]} · ${Math.ceil(rem)}`;
   }
-  if (seg.bellEvery !== undefined || seg.phase === 'timer') label = fmt(seg.duration - se);
   return (
     <div className="audio-visual">
       <div className="orb" style={{ transform: `scale(${scale})` }} />

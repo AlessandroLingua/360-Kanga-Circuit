@@ -15,6 +15,7 @@ import { YOGA } from '../src/engine/library/yoga.ts';
 import { PHRASE_KEYS, ph, hasLang, tr } from '../src/engine/phrases.ts';
 import { CATALOG } from '../src/engine/practice.ts';
 import { breathWords } from '../src/engine/mind.ts';
+import { BREATH_CHOICES } from '../src/engine/breathwork.ts';
 import { coachLines } from '../src/engine/coach.ts';
 import { MED_THEMES } from '../src/engine/themes.ts';
 import type { InstructionLevel, Lang, Session } from '../src/engine/types.ts';
@@ -53,14 +54,15 @@ function* sessions(L: Lang): Generator<Session> {
   for (const type of types) {
     for (const instruction of LEVELS) {
       for (const sanskrit of [false, true]) {
-        for (let seed = 1; seed <= SEEDS; seed++) {
+        // (guided breathing: every exercise, with and without the breath hold)
+        for (let seed = 1; seed <= (type === 'breathwork' ? BREATH_CHOICES.length * 3 : SEEDS); seed++) {
           setState((s) => ({
             lang: L,
             practice: { ...s.practice, type, medTheme: MED_THEMES[seed % MED_THEMES.length] },
             yoga: { ...s.yoga, instruction, sanskrit, minutes: [10, 20, 45][seed % 3] },
             hiit: { ...s.hiit, instruction, minutes: [10, 20, 40][seed % 3] },
             pilates: { ...s.pilates, instruction, minutes: [10, 20, 40][seed % 3] },
-            meditation: { ...s.meditation, minutes: [5, 15, 30][seed % 3], guidance: 4 },
+            meditation: { ...s.meditation, minutes: [5, 15, 30][seed % 3], guidance: 4, pattern: BREATH_CHOICES[seed % BREATH_CHOICES.length], holdSeconds: [20, 0, 60][Math.floor(seed / BREATH_CHOICES.length) % 3] },
             nidra: { ...s.nidra, minutes: 30, sleep: seed % 2 === 0 },
           }));
           yield buildPractice(getState(), seed * 7919);

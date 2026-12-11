@@ -6,6 +6,7 @@ import { Preview } from '../components/Preview';
 import { autoPhaseSec, levelFromRegions, regionsFromLevel, type RegionLevels } from '../engine/fitness';
 import { HIIT, PILATES } from '../engine/library/fitness';
 import { autoLongSilence, type BreathPattern } from '../engine/mind';
+import { BREATH_CHOICES } from '../engine/breathwork';
 import { disciplineOf, isYogaPractice, surpriseOfDay, usesBoosts, usesMix, usesTheme, yogaModeOf, boostsFor } from '../engine/practice';
 import { newSeed } from '../engine/rng';
 import type { Equipment, InstructionLevel, Level, MusicGenre, Pace, PhaseLength, Session, YogaMode } from '../engine/types';
@@ -191,7 +192,7 @@ function HiitBody({ type, cfg, set, audio, setAudio }: AudioProps & { type: stri
 type MatCfg = {
   level: Level; pace: Pace; instruction: InstructionLevel; warmup: PhaseLength; cooldown: PhaseLength;
   warmupStep?: number; cooldownStep?: number; holdStep?: number; savasanaMin?: number; sanskrit?: boolean;
-  restMin?: Partial<Record<YogaMode, number>>;
+  restMin?: Partial<Record<YogaMode, number>>; trimester?: 1 | 2 | 3;
 };
 function MatBody({ kind, mode, caps, cfg, set, audio, setAudio }: AudioProps & { kind: 'yoga' | 'pilates'; mode?: YogaMode; caps?: { level: Level; pace: Pace }; cfg: MatCfg; set: (p: Partial<MatCfg>) => void }) {
   const t = useT();
@@ -206,16 +207,21 @@ function MatBody({ kind, mode, caps, cfg, set, audio, setAudio }: AudioProps & {
   const own = mode && MODE_REST[mode];
   const rest = mode === 'standing' ? { title: t('finalRest'), sub: t('finalRestStandingNote') }
     : mode === 'chair' ? { title: t('finalRest'), sub: t('finalRestChairNote') }
-    : mode === 'prenatal' ? { title: t('finalRest'), sub: t('finalRestPrenatalNote') }
     : { title: t('savasana'), sub: t('savasanaNote') };
   const restMax = own ? own.max : 15;
-  const restValue = own ? restMinutesOf(cfg as AppState['yoga'], mode) : Math.min(cfg.savasanaMin ?? 0, restMax);
+  const restValue = own ? restMinutesOf(cfg as AppState['yoga'], mode) : Math.min(cfg.savasanaMin ?? (kind === 'pilates' ? 2 : 0), restMax);
   const setRest = (v: number) => (own ? set({ restMin: { ...cfg.restMin, [mode!]: v } }) : set({ savasanaMin: v }));
   // practices that cap level or pace (postnatal, chair, somatic…) only offer what they use
   const maxLevel = caps?.level ?? 5;
   const maxPace = caps?.pace ?? 5;
   return (
     <>
+      {/* Down Dog's prenatal asks the trimester first: from the second, no lying on the back */}
+      {mode === 'prenatal' && (
+        <Panel icon="heart" title={t('trimester')} sub={t('trimesterSub')}>
+          <Choices value={cfg.trimester ?? 1} options={([1, 2, 3] as const).map((v) => ({ v, label: t(`tri${v}`) }))} onChange={(v) => set({ trimester: v })} cols={3} />
+        </Panel>
+      )}
       <Panel icon="flag" title={t('level')} sub={t('levelSub')} action={lvl.pill}>
         {lvl.body}
         <Choices value={Math.min(cfg.level, maxLevel) as Level} options={([1, 2, 3, 4, 5] as const).filter((v) => v <= maxLevel).map((v) => ({ v, label: t(`level${v}`) }))} onChange={(v) => set({ level: v })} />
@@ -224,7 +230,7 @@ function MatBody({ kind, mode, caps, cfg, set, audio, setAudio }: AudioProps & {
       <MusicPanel audio={audio} setAudio={setAudio} />
       <Panel icon="list" title={t('instructions')} sub={t('explanationSub')} action={ins.pill}>
         {ins.body}
-        <Choices value={cfg.instruction === 'full' ? 'full' : 'default'} options={[{ v: 'default', label: t('instrDirect') }, { v: 'full', label: t('instrComplete') }]} onChange={(v) => set({ instruction: v as InstructionLevel })} cols={2} />
+        <Choices value={cfg.instruction === 'full' ? 'full' : 'default'} options={[{ v: 'default', label: t('instrLess') }, { v: 'full', label: t('instrComplete') }]} onChange={(v) => set({ instruction: v as InstructionLevel })} cols={2} />
         <label className="ps-check"><input type="checkbox" checked={audio.subtitles} onChange={(e) => setAudio({ subtitles: e.target.checked })} /> {t('subtitles')}</label>
         {kind === 'yoga' && <label className="ps-check"><input type="checkbox" checked={!!cfg.sanskrit} onChange={(e) => set({ sanskrit: e.target.checked })} /> {t('nomenclature')}: {t('sanskrit')}</label>}
       </Panel>
@@ -258,12 +264,24 @@ function MeditationBody({ type, cfg, set, audio, setAudio }: AudioProps & { type
   const breath = type === 'breathwork' || type === 'medBreathRest';
   return (
     <>
-      <VoicePanel audio={audio} setAudio={setAudio} />
-      <MusicPanel audio={audio} setAudio={setAudio} />
       {breath && (
         <Panel icon="leaf" title={t('pattern')}>
-          <Choices<BreathPattern> value={cfg.pattern} options={(['box', '478', 'coherent', 'calm'] as const).map((v) => ({ v, label: t(`p_${v}`) }))} onChange={(v) => set({ pattern: v })} cols={2} />
+          <p className="ps-hint">{t('patternHint')}</p>
+          <Choices<BreathPattern> value={cfg.pattern === 'coherent' ? 'calm' : cfg.pattern} options={BREATH_CHOICES.map((v) => ({ v, label: t(`p_${v}`) }))} onChange={(v) => set({ pattern: v })} cols={2} />
         </Panel>
+      )}
+      <VoicePanel audio={audio} setAudio={setAudio} />
+      <MusicPanel audio={audio} setAudio={setAudio} />
+      {type === 'breathwork' && (
+        <>
+          <Panel icon="list" title={t('guidanceProp')}>
+            <RangeSlider label={t('guidanceProp')} value={cfg.guidance ?? 2} min={0} max={4} step={1} onChange={(v) => set({ guidance: v })} format={(v) => t(GUIDE[v])} minLabel={t('guidanceLess')} maxLabel={t('guidanceMost')} />
+          </Panel>
+          <Panel icon="alarm" title={t('holdDur')}>
+            <p className="ps-hint">{t('holdHint')}</p>
+            <RangeSlider label={t('holdDur')} value={cfg.holdSeconds ?? 20} min={0} max={120} step={10} onChange={(v) => set({ holdSeconds: v })} format={(v) => (v ? dur(v) : t('holdNone'))} minLabel={t('holdNone')} maxLabel={dur(120)} />
+          </Panel>
+        </>
       )}
       {(usesTheme(type as never) || type === 'medWalking') && (
         <>

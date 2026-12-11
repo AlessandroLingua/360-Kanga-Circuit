@@ -2,7 +2,7 @@ import { EQUIP_LABEL } from './PracticeSettings';
 import { useEffect, useMemo, useState } from 'react';
 import { listTeachers, type Teacher } from '../audio/voice';
 import { Dial, Icon, MoveThumb, Sheet } from '../components/kit';
-import { disciplineOf, PRACTICE_THUMB, type PracticeType } from '../engine/practice';
+import { disciplineOf, PRACTICE_THUMB, yogaModeOf, type PracticeType } from '../engine/practice';
 import { newSeed } from '../engine/rng';
 import type { Session } from '../engine/types';
 import { fill, useLang, useT } from '../i18n';
@@ -184,6 +184,7 @@ export function useSettingsRows(type: PracticeType, merged: AppState, opts: RowO
   const h = merged.hiit;
   const mat = d === 'yoga' && type !== 'nidra';
   const rows: [string, string][] = [[t('practiceType'), pickRow(PRACTICE_LABEL[type].name, lang)]];
+  if (yogaModeOf(type) === 'prenatal') rows.push([t('trimester'), t(`tri${y.trimester ?? 1}` as StrKey)]);
   if (mat) rows.push([t('level'), t(`level${opts.level ?? y.level}` as StrKey)]);
   if (d === 'pilates') rows.push([t('level'), t(`level${opts.level ?? merged.pilates.level}` as StrKey)]);
   if (opts.minutes != null) rows.push([t('length'), fill(t('nMinutes'), { n: opts.minutes })]);
@@ -195,6 +196,12 @@ export function useSettingsRows(type: PracticeType, merged: AppState, opts: RowO
   if (d === 'pilates') rows.push([t('instructions'), t(merged.pilates.instruction === 'full' ? 'instrComplete' : 'instrDirect')]);
   if (d === 'hiit') rows.push([t('instructions'), t(HIIT_INSTR[h.instruction] ?? 'instrStd')]);
   if (opts.model && d !== 'meditation' && type !== 'nidra') rows.push([t('figureModel'), t(merged.figure === 'male' ? 'male' : 'female')]);
+  // Down Dog's guided breathing also shows the guidance and the breath hold
+  if (type === 'breathwork') {
+    const hold = merged.meditation.holdSeconds ?? 20;
+    rows.push([t('guidanceProp'), t((['guidanceLess', 'guidanceLow', 'guidanceNormal', 'guidanceHigh', 'guidanceMost'] as StrKey[])[Math.max(0, Math.min(4, merged.meditation.guidance ?? 2))])]);
+    rows.push([t('holdDur'), hold ? `${hold} ${t('seconds')}` : t('holdNone')]);
+  }
   if (mat) {
     rows.push(
       [t('warmup'), t(PHASE[y.warmupStep ?? PHASE_TO_STEP[y.warmup]])],
@@ -202,6 +209,18 @@ export function useSettingsRows(type: PracticeType, merged: AppState, opts: RowO
       [t('holdYoga'), t(HOLD[y.holdStep ?? 2])],
       [t('speed'), y.pace === 3 ? t('stepDefault') : t(`pace${y.pace}` as StrKey)],
       [t('savasana'), y.savasanaMin ? fill(t('nMinutes'), { n: y.savasanaMin }) : t('stepNone')],
+    );
+  }
+  // Down Dog's Pilates shows the same sliders (savasana two minutes by default)
+  if (d === 'pilates' && type !== 'yogaPilates') {
+    const p = merged.pilates;
+    const sv = p.savasanaMin ?? 2;
+    rows.push(
+      [t('warmup'), t(PHASE[p.warmupStep ?? PHASE_TO_STEP[p.warmup]])],
+      [t('cooldown'), t(PHASE[p.cooldownStep ?? PHASE_TO_STEP[p.cooldown]])],
+      [t('holdYoga'), t(HOLD[p.holdStep ?? 2])],
+      [t('speed'), p.pace === 3 ? t('stepDefault') : t(`pace${p.pace}` as StrKey)],
+      [t('savasana'), sv ? fill(t('nMinutes'), { n: sv }) : t('stepNone')],
     );
   }
   if (d === 'hiit') {

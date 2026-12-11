@@ -1,6 +1,6 @@
 // Sanity check for the generative engine: every style/duration produces a session of the requested length.
 import { generateYoga, DEFAULT_YOGA, type YogaConfig } from '../src/engine/yoga.ts';
-import { generateNidra, generateMeditation, DEFAULT_MEDITATION } from '../src/engine/mind.ts';
+import { generateNidra, NIDRA_REST, generateMeditation, DEFAULT_MEDITATION } from '../src/engine/mind.ts';
 import { generateFitness, DEFAULT_FITNESS, REGION_CAP, levelFromRegions } from '../src/engine/fitness.ts';
 import { MIX_PRESETS, allowed, PRACTICE_TYPES, YOGA_MODE_OF, type PracticeType } from '../src/engine/practice.ts';
 import { YOGA } from '../src/engine/library/yoga.ts';
@@ -9,6 +9,7 @@ import { getState, type AppState } from '../src/store/store.ts';
 import { figureAt, getMove } from '../src/engine/animate.ts';
 import { skeleton } from '../src/engine/figure.ts';
 import { yogaRestMove } from '../src/engine/yoga.ts';
+import { generateYogaPilates } from '../src/engine/yogaPilates.ts';
 
 let fail = 0;
 const check = (label: string, got: number, want: number, tol: number) => {
@@ -16,10 +17,15 @@ const check = (label: string, got: number, want: number, tol: number) => {
   if (!ok) fail++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${label.padEnd(44)} ${Math.round(got)}s / ${want}s`);
 };
+/** Down Dog adds the final rest to the length chosen. */
+const finalRest = (s: { segments: { kind: string; phase?: string; duration: number }[] }) => s.segments.filter((x) => x.kind === 'savasana' || x.phase === 'savasana').reduce((a, x) => a + x.duration, 0);
+/** Length without the final rest (Hot 26 ends lying in its own last pose, which takes in the rest). */
+const practiceLen = (s: { totalSeconds: number; segments: { kind: string; phase?: string; duration: number }[] }, savMin: number) =>
+  s.totalSeconds - (finalRest(s) || (savMin * 60 >= 10 ? savMin * 60 : 0));
 const styles = ['vinyasa', 'hatha', 'gentle', 'restorative', 'yin', 'ashtanga', 'sunSalutation'] as const;
 for (const style of styles) for (const minutes of [5, 10, 30, 60, 90]) for (const level of [1, 3, 5] as const) {
   const s = generateYoga({ ...DEFAULT_YOGA, style, minutes, level, savasanaMin: minutes >= 30 ? 5 : 1 }, 1234 + minutes + level);
-  check(`yoga ${style} ${minutes}m L${level} (${s.segments.length} seg)`, s.totalSeconds, minutes * 60, Math.max(30, minutes * 60 * 0.1));
+  check(`yoga ${style} ${minutes}m L${level} (${s.segments.length} seg)`, s.totalSeconds - finalRest(s), minutes * 60, Math.max(30, minutes * 60 * 0.1));
 }
 for (const style of styles) for (let seed = 0; seed < 30; seed++) {
   const s = generateYoga({ ...DEFAULT_YOGA, style, minutes: 45, level: ((seed % 5) + 1) as 1 }, seed);
@@ -40,9 +46,20 @@ console.log(sig(a) === sig(b) ? 'ok   same seed → same session' : (fail++, 'FA
 console.log(sig(a) !== sig(c) ? 'ok   different seed → different session' : (fail++, 'FAIL variety'));
 const dis = generateYoga({ ...DEFAULT_YOGA, dislikes: ['downDog', 'warrior2'] }, 7);
 console.log(!dis.segments.some((s) => s.moveId === 'downDog' || s.moveId === 'warrior2') ? 'ok   dislikes excluded' : (fail++, 'FAIL dislikes'));
-check('nidra 30m', generateNidra(30, false, 'it', 1).totalSeconds, 1800, 5);
-for (const goal of ['sleep', 'stress', 'focus', 'breath', 'timer', 'walk'] as const) check(`meditation ${goal} 10m`, generateMeditation({ ...DEFAULT_MEDITATION, goal }, 1).totalSeconds, 600, 5);
-for (const d of ['pilates', 'hiit'] as const) for (const m of [10, 20, 45]) check(`${d} ${m}m`, generateFitness({ ...DEFAULT_FITNESS(d), minutes: m }, 9).totalSeconds, m * 60, m * 60 * 0.12);
+// (Down Dog's nidra adds its two minutes of rest to the length chosen)
+check('nidra 30m', generateNidra(30, false, 'it', 1).totalSeconds, 1800 + NIDRA_REST, 5);
+for (const goal of ['sleep', 'stress', 'focus', 'breath', 'walk'] as const) check(`meditation ${goal} 10m`, generateMeditation({ ...DEFAULT_MEDITATION, goal }, 1).totalSeconds, 600, 5);
+// (Down Dog's Pilates adds its savasana, two minutes by default, to the length chosen)
+for (const d of ['pilates', 'hiit'] as const) for (const m of [10, 20, 45]) {
+  const s = generateFitness({ ...DEFAULT_FITNESS(d), minutes: m }, 9);
+  check(`${d} ${m}m`, s.totalSeconds - (d === 'pilates' ? finalRest(s) : 0), m * 60, d === 'pilates' ? 5 : m * 60 * 0.12);
+  if (d === 'pilates' && finalRest(s) !== 120) { fail++; console.log(`FAIL pilates ${m}m default savasana ${finalRest(s)}s`); }
+}
+// Down Dog's Pilates, Core and Glutes: exact length; one-sided exercises right, then the others, then left
+for (const mix of [undefined, ...MIX_PRESETS.slice(0, 3).map((p) => p.mix)]) for (const m of [5, 10, 20, 30, 60]) for (const level of [1, 3, 5]) {
+  const s = generateFitness({ ...DEFAULT_FITNESS('pilates'), minutes: m, level: level as 1, mix }, m * level);
+  check(`pilates mix ${m}m L${level}`, s.totalSeconds - finalRest(s), m * 60, 5);
+}
 for (const structure of ['circuits', 'progression', 'cycles', 'tabata', 'hiitYoga', 'stretch'] as const) for (const preset of MIX_PRESETS) for (const m of [5, 15, 30, 60]) {
   const s = generateFitness({ ...DEFAULT_FITNESS('hiit'), minutes: m, structure, mix: preset.mix, constraints: preset.constraints, level: 3 }, m + preset.id.length);
   check(`hiit ${structure} ${preset.id} ${m}m`, s.totalSeconds, m * 60, Math.max(45, m * 60 * 0.08));
@@ -53,6 +70,18 @@ for (const m of [10, 30, 60]) {
   const s = generateFitness({ ...DEFAULT_FITNESS('pilates'), minutes: m, structure: 'hiitYoga' }, m);
   check(`yoga+pilates ${m}m`, s.totalSeconds, m * 60, Math.max(45, m * 60 * 0.08));
   if (!s.segments.some((x) => x.phase === 'warmup' && getMove(x.moveId!)?.discipline === 'yoga')) { fail++; console.log(`FAIL yoga+pilates ${m}m has no yoga warm-up`); }
+}
+// Down Dog's Yoga + Pilates: yoga, Pilates, yoga standing, Pilates, yoga cool-down, then savasana on top
+for (const m of [10, 15, 20, 30, 45, 60, 90]) for (const level of [1, 3, 5]) for (const seed of [1, 2]) {
+  const s = generateYogaPilates({ ...DEFAULT_FITNESS('pilates'), minutes: m, level: level as 1, lang: 'en' }, seed * m);
+  const label = `yoga+pilates DD ${m}m L${level} s${seed}`;
+  if (!s) { fail++; console.log(`FAIL ${label}: not built`); continue; }
+  check(label, s.totalSeconds - finalRest(s), m * 60, 3);
+  if (finalRest(s) !== 120) { fail++; console.log(`FAIL ${label}: savasana ${finalRest(s)}s`); }
+  const kinds = s.segments.filter((x) => x.phase !== 'savasana').map((x) => (getMove(x.moveId!)?.discipline === 'pilates' ? 'P' : 'Y'));
+  const runs = kinds.filter((k, i) => k !== kinds[i - 1]).join('');
+  if (runs !== 'YPYPY') { fail++; console.log(`FAIL ${label}: parts ${runs}`); }
+  if (s.segments.some((x) => x.cues.some((c) => /^Welcome/.test(c.text)) && getMove(x.moveId!)?.discipline === 'pilates')) { fail++; console.log(`FAIL ${label}: Pilates welcome mid-class`); }
 }
 for (const [w, c] of [[0, 0], [2, 3], [5, 10]] as const) for (const m of [10, 30]) {
   const s = generateFitness({ ...DEFAULT_FITNESS('hiit'), minutes: m, structure: 'circuits', mix: MIX_PRESETS[0].mix, warmupMin: w, cooldownMin: c }, m + w);
@@ -68,9 +97,9 @@ for (const lv of [0, 1, 2, 3]) {
 }
 for (const step of [0, 2, 4]) for (const m of [15, 45]) {
   const y = generateYoga({ ...DEFAULT_YOGA, minutes: m, warmupStep: step, cooldownStep: 4 - step, holdStep: step }, m + step);
-  check(`yoga steps ${step} ${m}m`, y.totalSeconds, m * 60, Math.max(30, m * 60 * 0.1));
+  check(`yoga steps ${step} ${m}m`, y.totalSeconds - finalRest(y), m * 60, Math.max(30, m * 60 * 0.1));
   const p = generateFitness({ ...DEFAULT_FITNESS('pilates'), minutes: m, warmupStep: step, cooldownStep: 4 - step, holdStep: step, savasanaMin: step }, m + step);
-  check(`pilates steps ${step} sav ${step}m ${m}m`, p.totalSeconds, m * 60, Math.max(45, m * 60 * 0.08));
+  check(`pilates steps ${step} sav ${step}m ${m}m`, p.totalSeconds - finalRest(p), m * 60, 5);
   const sav = p.segments.filter((x) => x.phase === 'savasana').reduce((a, x) => a + x.duration, 0);
   if (Math.abs(sav - step * 60) > 1) { fail++; console.log(`FAIL pilates savasana ${step}m lasted ${sav}s`); }
 }
@@ -80,8 +109,9 @@ for (const theme of ['any', 'none', 'anxiety', 'buddhism'] as const) for (const 
   const cues = s.segments.flatMap((x) => x.cues).length;
   if (cues < 3) { fail++; console.log(`FAIL meditation ${theme} g${guidance} has only ${cues} cues`); }
 }
-const few = generateMeditation({ ...DEFAULT_MEDITATION, minutes: 15, guidance: 0, longSilence: 0 }, 1).segments.flatMap((x) => x.cues).length;
-const many = generateMeditation({ ...DEFAULT_MEDITATION, minutes: 15, guidance: 4, longSilence: 0 }, 1).segments.flatMap((x) => x.cues).length;
+// (the guidance setting thins out the practice itself; the opening and the close stay as they are)
+const few = generateMeditation({ ...DEFAULT_MEDITATION, minutes: 15, guidance: 0, longSilence: 0 }, 1).segments.filter((x) => x.phase === 'body').flatMap((x) => x.cues).length;
+const many = generateMeditation({ ...DEFAULT_MEDITATION, minutes: 15, guidance: 4, longSilence: 0 }, 1).segments.filter((x) => x.phase === 'body').flatMap((x) => x.cues).length;
 console.log(many > few * 2 ? `ok   guidance proportion ${few} → ${many} cues` : (fail++, `FAIL guidance proportion ${few} → ${many}`));
 // ───────── practice types added after the catalog: power flow, somatic, standing, chair, prenatal, postnatal, walking ─────────
 {
@@ -105,7 +135,10 @@ console.log(many > few * 2 ? `ok   guidance proportion ${few} → ${many} cues` 
       if (mode === 'prenatal') {
         if (mv.position === 'prone' || mv.position === 'armBalance') bad(`${mv.position} pose`, mv.id);
         if (mv.position === 'inverted' && !['downDog', 'yx_caneInGiu', 'yx_caneInGiuMovimentoNelCane'].includes(mv.id)) bad('inversion', mv.id);
-        if (PRENATAL_BANNED.includes(mv.id)) bad('contraindicated pose', mv.id);
+        const tri = (s.config as YogaConfig).trimester ?? 1;
+        // (the first trimester still rests in savasana, as on Down Dog; later, on the side)
+        if (PRENATAL_BANNED.includes(mv.id) && !(mv.id === 'savasana' && tri === 1)) bad('contraindicated pose', mv.id);
+        if (tri >= 2 && mv.position === 'supine' && mv.id !== 'sideLyingRest') bad('on the back from the second trimester', mv.id);
         if ((mv.focus.includes('twists') || /torsione|ruotat/i.test(mv.id)) && !['threadNeedle', 'yx_filoNellaCrunaNelTavolo', 'yx_tavoloConBraccioSollevato', 'yx_rotazioneDelBustoDaSeduti'].includes(mv.id)) bad('closed twist', mv.id);
         if (/ginocchioAlNaso|ginocchioAlTricipite|spintaConUnaGamba|tavoloInvertito/i.test(mv.id)) bad('loads the belly', mv.id);
       }
@@ -140,7 +173,7 @@ console.log(many > few * 2 ? `ok   guidance proportion ${few} → ${many} cues` 
     let s: ReturnType<typeof buildPractice>;
     try { s = buildPractice(state(type, minutes, level), minutes * 31 + level); } catch (e) { fail++; console.log(`FAIL ${label} threw ${(e as Error).message}`); continue; }
     sessions++;
-    if (Math.abs(s.totalSeconds - minutes * 60) > 1) { fail++; console.log(`FAIL ${label} lasted ${s.totalSeconds}s`); }
+    if (Math.abs(practiceLen(s, minutes >= 30 ? 5 : 1) - minutes * 60) > 1) { fail++; console.log(`FAIL ${label} lasted ${s.totalSeconds}s`); }
     if (s.discipline !== 'yoga' || s.variant !== type) { fail++; console.log(`FAIL ${label} is ${s.discipline}/${s.variant}`); }
     safety(type, s, label);
   }
@@ -160,16 +193,31 @@ console.log(many > few * 2 ? `ok   guidance proportion ${few} → ${many} cues` 
     if (sig(a1) === sig(a2) && type !== 'chairYoga' && type !== 'hot26') { fail++; console.log(`FAIL variety ${type}`); }
   }
   console.log(`ok   ${modeTypes.length} practice modes × 7 durations × 5 levels (${sessions} sessions): exact length, safe poses, deterministic`);
-  // short practices with a long final rest still last exactly what was asked
+  // short practices with a long final rest: the practice itself still lasts exactly what was asked
   for (const type of modeTypes) for (const minutes of [5, 10, 15]) for (const level of [1, 5]) for (const pace of [1, 5]) {
     const s = buildPractice({ ...state(type, minutes, level), yoga: { ...state(type, minutes, level).yoga, pace: pace as 1, savasanaMin: 15, holdStep: 4, warmupStep: 0, cooldownStep: 4 } }, minutes + level + pace);
-    if (Math.abs(s.totalSeconds - minutes * 60) > 1) { fail++; console.log(`FAIL ${type} ${minutes}m L${level} p${pace} long rest lasted ${s.totalSeconds}s`); }
+    if (Math.abs(practiceLen(s, 15) - minutes * 60) > 1) { fail++; console.log(`FAIL ${type} ${minutes}m L${level} p${pace} long rest lasted ${s.totalSeconds}s`); }
     safety(type, s, `${type} ${minutes}m L${level} p${pace} long rest`);
   }
-  // pregnancy: the final rest is not lying flat on the back
-  const pRest = yogaRestMove('prenatal');
-  const pTorso = ((pRest.frames[0][0] % 360) + 360) % 360;
-  console.log(pRest.position !== 'supine' && (pTorso < 225 || pTorso > 315) ? `ok   prenatal rest is ${pRest.id}, not flat on the back` : (fail++, `FAIL prenatal rest ${pRest.id} lies flat`));
+  // pregnancy from the second trimester: the final rest lies on the side (the side flag of the figure)
+  for (const tri of [2, 3]) {
+    const pRest = yogaRestMove('prenatal', tri);
+    console.log(pRest.frames[0][12] === 1 ? `ok   prenatal T${tri} rest is ${pRest.id}, on the side` : (fail++, `FAIL prenatal T${tri} rest ${pRest.id} lies flat`));
+  }
+  // Down Dog's later trimesters and postnatal: a pelvic floor block, safe poses, exact length
+  for (const type of modeTypes.filter((t) => YOGA_MODE_OF[t] === 'prenatal' || YOGA_MODE_OF[t] === 'postnatal'))
+    for (const tri of [1, 2, 3] as const) for (const minutes of [5, 10, 20, 45]) for (const level of [1, 3]) {
+      if (YOGA_MODE_OF[type] === 'postnatal' && tri > 1) continue;
+      const st = state(type, minutes, level, { trimester: tri });
+      const s = buildPractice(st, minutes * 7 + tri);
+      const label = `${type} T${tri} ${minutes}m L${level}`;
+      safety(type, s, label);
+      if (Math.abs(practiceLen(s, st.yoga.savasanaMin) - minutes * 60) > 1) { fail++; console.log(`FAIL ${label} lasted ${s.totalSeconds}s`); }
+      const pf = s.segments.some((x) => /^pelvicFloor/.test(x.moveId));
+      const want = minutes >= 10 && (tri >= 2 || YOGA_MODE_OF[type] === 'postnatal');
+      if (pf !== want) { fail++; console.log(`FAIL ${label}: pelvic floor block ${pf ? 'present' : 'missing'}`); }
+    }
+  console.log('ok   prenatal trimesters and postnatal: pelvic floor block, poses, length');
   // chair yoga: one foot is always on the floor under the chair, so the 3D view never drops the pelvis
   for (let seed = 0; seed < 6; seed++) {
     const s = buildPractice(state('chairYoga', 30, (seed % 2) + 1), seed);

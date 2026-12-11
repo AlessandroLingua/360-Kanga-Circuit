@@ -146,8 +146,6 @@ export interface Segment {
   repSeconds?: number;
   /** breathing pattern [inhale, hold, exhale, hold] for breath segments */
   pattern?: number[];
-  /** seconds between bells for meditation timer segments */
-  bellEvery?: number;
   /** HIIT circuit preview: the circuit's moves shown one after another before it starts. */
   preview?: boolean;
 }

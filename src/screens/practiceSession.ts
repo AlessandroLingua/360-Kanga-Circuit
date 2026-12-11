@@ -43,6 +43,7 @@ export function selectPractice(type: PracticeType) {
   });
 }
 
+import { generateYogaPilates } from '../engine/yogaPilates';
 const PRESET = (id: string) => MIX_PRESETS.find((p) => p.id === id)!;
 
 /** Build the session for the current practice settings. */
@@ -59,15 +60,14 @@ export function buildPractice(s: AppState, seed: number): Session {
   } else if (cat === 'meditation') {
     const cfg = { ...s.meditation, lang, guidance: s.meditation.guidance ?? 2, theme: usesTheme(type) ? s.practice.medTheme ?? 'any' : ('none' as const) };
     if (type === 'medBreathRest' || type === 'medSleepBreath') {
-      // breathing first, then a guided meditation (relaxation or sleep)
-      const b = Math.max(1, Math.round(cfg.minutes * 0.4));
-      const a = generateMeditation({ ...cfg, goal: 'breath', minutes: b, pattern: type === 'medSleepBreath' ? 'calm' : cfg.pattern }, seed);
-      const z = generateMeditation({ ...cfg, goal: type === 'medSleepBreath' ? 'sleep' : 'stress', minutes: Math.max(1, cfg.minutes - b) }, seed + 1);
-      session = { ...z, segments: [...a.segments, ...z.segments], totalSeconds: a.totalSeconds + z.totalSeconds };
+      // breathing first, then a guided meditation (relaxation or sleep), as one practice
+      session = generateMeditation({ ...cfg, goal: type === 'medSleepBreath' ? 'sleep' : 'stress', breathwork: true }, seed);
     } else session = generateMeditation({ ...cfg, goal: MED_GOAL_OF[type as keyof typeof MED_GOAL_OF] }, seed);
   } else if (cat === 'pilates') {
     const fixed = type === 'pilatesCore' ? PRESET('coreDay').mix : type === 'pilatesGlutes' ? PRESET('perfectGlutes').mix : undefined;
-    session = generateFitness({ ...s.pilates, discipline: 'pilates', lang, likes, dislikes, structure: type === 'yogaPilates' ? 'hiitYoga' : undefined, mix: fixed ?? pilatesMix(s.practice.boostsPilates ?? []) }, seed);
+    const pcfg = { ...s.pilates, discipline: 'pilates' as const, lang, likes, dislikes, mix: fixed ?? pilatesMix(s.practice.boostsPilates ?? []) };
+    // Down Dog's Yoga + Pilates alternates yoga and Pilates parts (the shortest keep the single fusion)
+    session = (type === 'yogaPilates' && generateYogaPilates(pcfg, seed)) || generateFitness({ ...pcfg, structure: type === 'yogaPilates' ? 'hiitYoga' : undefined }, seed);
   } else {
     const structure = type === 'hiitAny' ? surpriseOfDay() : (type as HiitStructure);
     session = generateFitness({ ...s.hiit, discipline: 'hiit', lang, likes, dislikes, structure, mix: structure === 'stretch' ? undefined : mix, constraints: structure === 'stretch' ? undefined : constraints }, seed);
@@ -96,7 +96,6 @@ export function yogaCaps(type: PracticeType): { level: Level; pace: Pace } {
 export const MODE_REST: Partial<Record<YogaMode, { def: number; max: number }>> = {
   standing: { def: 1, max: 2 },
   chair: { def: 2, max: 4 },
-  prenatal: { def: 3, max: 10 },
 };
 /** Final-rest minutes of a yoga practice: its own setting for those modes, else the shared Savasana. */
 export function restMinutesOf(y: YogaConfig, mode: YogaMode | undefined) {

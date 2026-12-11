@@ -362,6 +362,7 @@ textarea { resize: vertical; }
 .mini-round.banned { background: #3a2320; color: var(--danger); }
 .ps-check { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
 .ps-check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.ps-hint { margin: 0 0 10px; font-size: 0.82rem; color: var(--muted, #9aa); line-height: 1.4; }
 .range { padding-top: 4px; }
 .range.disabled { opacity: 0.45; }
 .range.disabled .step-slider { cursor: default; }

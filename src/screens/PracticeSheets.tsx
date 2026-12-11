@@ -22,7 +22,7 @@ export function yogaPoolOf(s: AppState, type: PracticeType, withDislikes = false
   // postnatal practices are generated at level 3 at most (practiceSession.yogaOverrides)
   const level = (mode === 'postnatal' ? Math.min(s.yoga.level, 3) : s.yoga.level) as Level;
   if (style === 'nidra') return [];
-  return yogaPool({ style, mode, level, dislikes: withDislikes ? undefined : s.dislikes });
+  return yogaPool({ style, mode, level, trimester: s.yoga.trimester, dislikes: withDislikes ? undefined : s.dislikes });
 }
 
 function LearnMore({ text }: { text: string }) {

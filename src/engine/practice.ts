@@ -45,8 +45,8 @@ export const isYogaPractice = (t: PracticeType) => disciplineOf(t) === 'yoga';
 export const usesMix = (t: PracticeType) => categoryOf(t) === 'hiit' && t !== 'stretch';
 /** Yoga and Pilates pick up to two "Incrementa" areas instead of a Mix (the yoga mode filter always wins over a boost). */
 export const usesBoosts = (t: PracticeType) => (isYogaPractice(t) ? t !== 'nidra' : t === 'pilates' || t === 'yogaPilates');
-/** Guided meditations take a theme; breathwork and the timer don't. */
-export const usesTheme = (t: PracticeType) => ['medGuided', 'medSleep', 'medBreathRest', 'medSleepBreath'].includes(t);
+/** Guided meditations (the walk too) take a theme; breathwork doesn't. */
+export const usesTheme = (t: PracticeType) => ['medGuided', 'medSleep', 'medBreathRest', 'medSleepBreath', 'medWalking'].includes(t);
 
 /** Base yoga style of every Yoga-tab and Prenatal-tab practice. */
 export const YOGA_STYLE_OF: Record<(typeof CATALOG)['yoga' | 'prenatal' | 'legacy'][number], YogaStyle> = {
