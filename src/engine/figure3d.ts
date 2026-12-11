@@ -13,7 +13,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Figure } from './types';
+import type { Figure, Gear } from './types';
 import { skeleton, type FigureModel } from './figure';
 
 type Seg = 'hips' | 'lHand' | 'rHand' | 'lFoot' | 'rFoot' | 'spine' | 'spine1' | 'spine2' | 'neck' | 'head' | 'lArm' | 'lFore' | 'rArm' | 'rFore' | 'lThigh' | 'lShin' | 'rThigh' | 'rShin';
@@ -156,6 +156,13 @@ const chairSeat = new THREE.Mesh();
 const chairLegs: THREE.Mesh[] = [];
 const chairBack = new THREE.Group();
 const CHAIR = { w: 0.44, d: 0.42, seat: 0.03, leg: 0.028, back: 0.42 };
+/**
+ * HIIT equipment: a pair of hex dumbbells held in the hands, or a resistance band stretched between
+ * two points of the body (hands and feet when standing on it, the two hands, or just above the knees).
+ * Only drawn, never a support.
+ */
+const dumbbells = [new THREE.Group(), new THREE.Group()];
+const bandParts = [new THREE.Mesh(), new THREE.Mesh()];
 
 /** Yoga mat 183 × 61 cm, 5 mm thick with rounded corners, muted blue like a studio mat. */
 function makeMat() {
@@ -387,6 +394,29 @@ function setupScene() {
   });
   chair.visible = false;
   scene.add(chair);
+  // hex dumbbells: dark rubber heads on a knurled steel handle, the handle along the group's Y axis
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.75 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.35, metalness: 0.8 });
+  for (const db of dumbbells) {
+    db.add(new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.13, 12), steel));
+    for (const s of [-1, 1]) {
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.055, 6), rubber);
+      head.position.y = s * 0.09;
+      db.add(head);
+    }
+    db.traverse((o) => ((o as THREE.Mesh).isMesh ? (o.castShadow = true) : null));
+    db.visible = false;
+    scene.add(db);
+  }
+  // resistance band: a flat coral strip, drawn as a thin cylinder stretched between its two ends
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0xe8735a, roughness: 0.6 });
+  for (const b of bandParts) {
+    b.geometry = new THREE.CylinderGeometry(0.009, 0.009, 1, 8);
+    b.material = bandMat;
+    b.castShadow = true;
+    b.visible = false;
+    scene.add(b);
+  }
   loadPhotoTextures(floor.material as THREE.MeshStandardMaterial, mat.material as THREE.MeshStandardMaterial);
 }
 
@@ -1608,6 +1638,8 @@ export interface View3D {
   wall?: boolean;
   /** Sitting on a chair (chair yoga): a chair is drawn under the pelvis, which the feet hold at seat height. */
   chair?: boolean;
+  /** HIIT equipment drawn with the body: dumbbells in the hands, or a band (under the feet, between the hands, above the knees). */
+  gear?: Gear;
   /** Seconds on a continuous clock: drives breathing and the small motions of a living body. */
   t?: number;
   /** 0…1 effort of the exercise: breathing gets faster and deeper. */
@@ -2112,6 +2144,8 @@ export function drawFigure3D(ctx: CanvasRenderingContext2D, f: Figure, w: number
     chairBack.position.y = h;
   }
 
+  placeGear(rig, view.gear, view.yaw ?? 0);
+
   // camera on a sphere around the body: orbit 0 looks along +X (right side, forward = screen-right),
   // elevation tilts it down like a camera on a tripod above chest height
   // a wall at the feet (legs up the wall) would hide the body from the usual front-side cameras:
@@ -2250,4 +2284,49 @@ export function inspectAnatomy(f: Figure, model: RigName = 'female', yaw = 0, on
     }
   }
   return out;
+}
+
+/** Where a hand grips: between the wrist and the knuckles. */
+const grip = (rig: Rig, side: 'Left' | 'Right') => {
+  const B = rig.bones;
+  const knuckle = B[`${side}HandMiddle1`] ?? B[`${side}Hand`];
+  return wp(B[`${side}Hand`]).lerp(wp(knuckle), 0.7);
+};
+const stretch = (m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) => {
+  const d = b.clone().sub(a);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.scale.set(1, Math.max(0.01, d.length()), 1);
+  m.quaternion.setFromUnitVectors(UP, d.normalize());
+  m.visible = true;
+};
+function placeGear(rig: Rig, gear: Gear | undefined, yaw: number) {
+  for (const db of dumbbells) db.visible = gear === 'dumbbells';
+  for (const b of bandParts) b.visible = false;
+  if (!gear) return;
+  const B = rig.bones;
+  // the body's left-right axis (profile at yaw 0: the body faces +X, its sides along Z)
+  const side = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, (-yaw * Math.PI) / 180);
+  if (gear === 'dumbbells') {
+    (['Left', 'Right'] as const).forEach((s, i) => {
+      const at = grip(rig, s);
+      const fore = at.clone().sub(wp(B[`${s}ForeArm`])).normalize();
+      // the handle lies across the palm: the body's side axis, square to the forearm
+      const axis = side.clone().addScaledVector(fore, -side.dot(fore));
+      if (axis.lengthSq() < 1e-4) axis.copy(fore).cross(UP);
+      dumbbells[i].position.copy(at);
+      dumbbells[i].quaternion.setFromUnitVectors(UP, axis.normalize());
+    });
+    return;
+  }
+  const foot = (s: 'Left' | 'Right') => wp(B[`${s}Foot`]).lerp(wp(B[`${s}ToeBase`] ?? B[`${s}Foot`]), 0.5).setY(Math.min(wp(B[`${s}Foot`]).y, wp(B[`${s}ToeBase`] ?? B[`${s}Foot`]).y) + 0.01);
+  if (gear === 'bandFeet') {
+    stretch(bandParts[0], grip(rig, 'Left'), foot('Left'));
+    stretch(bandParts[1], grip(rig, 'Right'), foot('Right'));
+  } else if (gear === 'bandHands') {
+    stretch(bandParts[0], grip(rig, 'Left'), grip(rig, 'Right'));
+  } else {
+    // just above the knees: a fifth of the way up the thigh
+    const knee = (s: 'Left' | 'Right') => wp(B[`${s}Leg`]).lerp(wp(B[`${s}UpLeg`]), 0.2);
+    stretch(bandParts[0], knee('Left'), knee('Right'));
+  }
 }

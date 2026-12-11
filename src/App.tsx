@@ -12,16 +12,18 @@ import { Activity } from './screens/Activity';
 import { ChallengeSheet } from './screens/ChallengeSheet';
 import { Player } from './screens/Player';
 import { Practice } from './screens/Practice';
+import { Presets } from './screens/Presets';
 import { Settings } from './screens/Settings';
 import { Tv } from './screens/Tv';
 import { Gallery } from './screens/Gallery';
 import { PoseAudit } from './screens/PoseAudit';
 import { PracticeIntro } from './screens/PracticeIntro';
 
-export type Route = 'practice' | 'activity' | 'account';
+export type Route = 'practice' | 'presets' | 'activity' | 'account';
 
-const NAV: { r: Route; icon: IconName; label: 'tabPractice' | 'tabActivity' | 'tabAccount' }[] = [
+const NAV: { r: Route; icon: IconName; label: 'tabPractice' | 'tabPresets' | 'tabActivity' | 'tabAccount' }[] = [
   { r: 'practice', icon: 'home', label: 'tabPractice' },
+  { r: 'presets', icon: 'bookmark', label: 'tabPresets' },
   { r: 'activity', icon: 'trend', label: 'tabActivity' },
   { r: 'account', icon: 'user', label: 'tabAccount' },
 ];
@@ -107,7 +109,8 @@ export function App() {
       <div className={`app route-${route}`}>
         <main>
           {route === 'practice' && <Practice onStart={openIntro} openChallenge={() => setChallengeOpen(true)} />}
-          {route === 'activity' && <Activity openChallenge={() => setChallengeOpen(true)} />}
+          {route === 'presets' && <Presets onStart={openIntro} />}
+          {route === 'activity' && <Activity openChallenge={() => setChallengeOpen(true)} onStart={openIntro} />}
           {route === 'account' && (
             <Settings onStart={openIntro} />
           )}

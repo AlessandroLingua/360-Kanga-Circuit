@@ -6,6 +6,7 @@
  * server-sync config, the selected TTS voice, and which reminders already fired today.
  */
 import type { AppState, Challenge, HistoryEntry } from './store';
+import type { Preset } from './presets';
 
 export const PROFILE_VERSION = 1;
 
@@ -25,6 +26,8 @@ export interface SyncSettings {
   reminders: { enabled: boolean; items: AppState['reminders']['items'] };
   figure: AppState['figure'];
   activeChallenge: Challenge | null;
+  /** Saved presets (absent in profiles written before presets existed). */
+  presets?: Preset[];
 }
 
 export interface SyncProfile {
@@ -56,6 +59,7 @@ export function settingsOf(s: AppState): SyncSettings {
     reminders: { enabled: s.reminders.enabled, items: s.reminders.items },
     figure: s.figure,
     activeChallenge: s.challenge.active,
+    presets: s.presets ?? [],
   };
 }
 
@@ -111,6 +115,7 @@ export function mergeProfile(local: AppState, remote: SyncProfile): AppState {
     practice: { ...local.practice, ...st.practice },
     reminders: { ...local.reminders, enabled: st.reminders.enabled, items: st.reminders.items },
     figure: st.figure,
+    presets: st.presets ?? local.presets ?? [],
     history,
     challenge: { active, past },
     settingsAt: Math.max(local.settingsAt, remote.settingsAt),

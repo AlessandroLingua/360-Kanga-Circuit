@@ -8,7 +8,13 @@ import { getLocalTracks } from './localLibrary';
 import { playlist, trackUrl, type Track } from './library';
 
 /** Synth used when a recorded genre has no tracks available (offline before first download). */
-const SYNTH_FALLBACK: Partial<Record<MusicGenre, MusicGenre>> = { electronic: 'altBeats', hipHop: 'altBeats', rock: 'altBeats', lofi: 'pianoStrings' };
+const SYNTH_FALLBACK: Partial<Record<MusicGenre, MusicGenre>> = { electronic: 'altBeats', hipHop: 'altBeats', rock: 'altBeats', lofi: 'pianoStrings', electroDance: 'altBeats', upbeatDance: 'altBeats', basicPop: 'altBeats' };
+/** HIIT genres not recorded yet borrow the closest recorded genre before falling back to the synth. */
+const RECORDED_FALLBACK: Partial<Record<MusicGenre, MusicGenre>> = { electroDance: 'electronic', upbeatDance: 'electronic', basicPop: 'hipHop' };
+/** Down Dog's HIIT music: its own dance and pop genres, then Alt Beats, Acoustic and Ambient. */
+export const HIIT_GENRES: MusicGenre[] = ['electroDance', 'upbeatDance', 'basicPop', 'altBeats', 'acoustic', 'ambient'];
+/** Yoga, pilates and meditation genres. */
+export const MAT_GENRES: MusicGenre[] = ['ambient', 'pianoStrings', 'acoustic', 'lofi', 'altBeats', 'electronic', 'hipHop', 'rock', 'brainWaves', 'nature'];
 const CROSSFADE = 4;
 
 const midi = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
@@ -114,7 +120,9 @@ export class MusicEngine {
     if (genre === 'silent') return;
     if (genre === 'local') return this.startLocal();
     if (genre !== 'brainWaves') {
-      const list = await playlist(genre, discipline);
+      let list = await playlist(genre, discipline);
+      const borrow = RECORDED_FALLBACK[genre];
+      if (!list.length && borrow) list = await playlist(borrow, discipline);
       if (my !== this.run) return;
       if (list.length) return this.startLibrary(list, my);
       genre = SYNTH_FALLBACK[genre] ?? genre;
@@ -283,15 +291,23 @@ export class MusicEngine {
   /** Short bell for meditation timers and HIIT transitions. */
   bell(kind: 'soft' | 'high' = 'soft') {
     const t = this.ctx.currentTime + 0.02;
-    const base = kind === 'soft' ? 528 : 880;
-    for (const [mul, g, d] of [[1, 0.25, 6], [2.76, 0.08, 3], [5.4, 0.04, 1.5]] as const) {
+    // a warm, low chime: mostly the fundamental with quiet harmonic overtones (no shrill inharmonic
+    // partials), a rounded attack and a low-pass filter; the HIIT one is brighter but short
+    const base = kind === 'soft' ? 392 : 587;
+    const partials: readonly (readonly [number, number, number])[] =
+      kind === 'soft' ? [[1, 0.16, 4.5], [2, 0.04, 2.5], [3, 0.012, 1.2]] : [[1, 0.13, 1.4], [2, 0.03, 0.7]];
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2200;
+    lp.connect(this.master);
+    for (const [mul, g, d] of partials) {
       const o = this.ctx.createOscillator();
       const gn = this.ctx.createGain();
       o.frequency.value = base * mul;
       gn.gain.setValueAtTime(0, t);
-      gn.gain.linearRampToValueAtTime(g, t + 0.01);
+      gn.gain.linearRampToValueAtTime(g, t + 0.03);
       gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      o.connect(gn).connect(this.master);
+      o.connect(gn).connect(lp);
       o.start(t);
       o.stop(t + d + 0.1);
     }

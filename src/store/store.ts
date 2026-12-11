@@ -8,6 +8,7 @@ import type { Discipline, Lang, MusicGenre, Session } from '../engine/types';
 import { DEFAULT_YOGA, type YogaConfig } from '../engine/yoga';
 import { detectLang } from '../i18n';
 import { settingsChanged } from './profile';
+import type { Preset, PresetSnap } from './presets';
 
 export interface HistoryEntry {
   id: string;
@@ -17,6 +18,14 @@ export interface HistoryEntry {
   minutes: number;
   kcal: number;
   notes: string;
+  /** Settings the practice was built from: the Presets tab suggests them again. */
+  snap?: PresetSnap;
+  /** false when the practice was stopped before the end (Down Dog's ✕ in the history). */
+  complete?: boolean;
+  /** Hearted in the practice history. */
+  fav?: boolean;
+  /** Generator seed: with `snap` it rebuilds the very same practice. */
+  seed?: number;
 }
 
 export interface Challenge {
@@ -54,16 +63,29 @@ export interface AppState {
   downloads: Session[];
   health: { enabled: boolean };
   sync: { server: string; code: string; lastSync?: number };
+  /** Presets the user saved (Presets tab), newest first. */
+  presets: Preset[];
   practice: { type: PracticeType; mixId: string; mix: MixValues; constraints: Constraints; boostsYoga: string[]; boostsPilates: string[]; medTheme: MedThemeChoice };
   challenge: { active: Challenge | null; past: Challenge[] };
   /** lastFired: reminder id → day key, so each reminder fires once a day */
   reminders: { enabled: boolean; items: Reminder[]; lastFired?: Record<string, string> };
   /** Instructor drawn in the player and thumbnails. */
   figure: FigureModel;
+  /** The player's own settings sheet (Down Dog's playback settings). */
+  playerPrefs: PlayerPrefs;
   /** Last change to the settings that sync across devices (0 = untouched defaults). */
   settingsAt: number;
   updatedAt: number;
 }
+
+export interface PlayerPrefs {
+  names: boolean;
+  likes: boolean;
+  countdown: boolean;
+  timeline: boolean;
+  mirror: boolean;
+}
+export const DEFAULT_PLAYER_PREFS: PlayerPrefs = { names: true, likes: true, countdown: true, timeline: false, mirror: false };
 
 const KEY = 'kanga360-state-v1';
 
@@ -81,6 +103,7 @@ const initial = (): AppState => {
     likes: [],
     dislikes: [],
     history: [],
+    presets: [],
     goals: { dailyMin: 15, weeklySessions: 4, monthlyMin: 400 },
     downloads: [],
     health: { enabled: false },
@@ -89,6 +112,7 @@ const initial = (): AppState => {
     challenge: { active: null, past: [] },
     reminders: { enabled: false, items: [{ id: 'r1', time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] }] },
     figure: 'female',
+    playerPrefs: { ...DEFAULT_PLAYER_PREFS },
     settingsAt: 0,
     updatedAt: Date.now(),
   };
@@ -114,6 +138,7 @@ function load(): AppState {
         ...(s.practice?.type && !isPracticeType(s.practice.type) ? { practice: { ...base.practice, ...s.practice, type: base.practice.type } } : {}),
         challenge: { ...base.challenge, ...s.challenge },
         reminders: { ...base.reminders, ...s.reminders },
+        playerPrefs: { ...base.playerPrefs, ...s.playerPrefs },
         settingsAt: s.settingsAt ?? s.updatedAt ?? 0,
       };
     }

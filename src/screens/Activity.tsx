@@ -1,14 +1,38 @@
-import { useState } from 'react';
-import { Icon } from '../components/kit';
+import { useMemo, useState } from 'react';
+import { Icon, MoveThumb, Sheet } from '../components/kit';
+import { newSeed } from '../engine/rng';
+import type { Session } from '../engine/types';
+import { practiceName, presetState, samePreset, snapMinutes, withPreset } from '../store/presets';
+import { buildPractice } from './practiceSession';
+import { useSettingsRows } from './Presets';
+import { practiceOfEntry, PRACTICE_THUMB } from '../engine/practice';
+import type { Discipline } from '../engine/types';
 import { fill, useLang, useT } from '../i18n';
 import { variantLabel } from '../i18n/variant';
 import { addDays, challengeProgress, dayKey, midnight, weekdayMon } from '../store/challenge';
-import { useStore, type Challenge, type HistoryEntry } from '../store/store';
+import { getState, setState, useStore, type Challenge, type HistoryEntry } from '../store/store';
+import type { StrKey } from '../i18n/strings';
 
 type Period = 'all' | 'year' | 'month';
 const PERIODS: Period[] = ['all', 'year', 'month'];
+type Filter = 'all' | 'fav' | Discipline;
+const DISCIPLINES: Discipline[] = ['yoga', 'pilates', 'meditation', 'hiit'];
+const matches = (h: HistoryEntry, f: Filter) => f === 'all' || (f === 'fav' ? !!h.fav : h.discipline === f);
 
-export function Activity({ openChallenge }: { openChallenge: () => void }) {
+/** Down Dog's row of chips above the dashboard and the history. */
+function Chips({ value, onChange, fav }: { value: Filter; onChange: (f: Filter) => void; fav?: boolean }) {
+  const t = useT();
+  const list: [Filter, StrKey][] = [['all', 'allFem'], ...(fav ? ([['fav', 'favourites']] as [Filter, StrKey][]) : []), ...DISCIPLINES.map((d) => [d, d] as [Filter, StrKey])];
+  return (
+    <div className="act-chips" role="radiogroup">
+      {list.map(([v, k]) => (
+        <button key={v} role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>{t(k)}</button>
+      ))}
+    </div>
+  );
+}
+
+export function Activity({ openChallenge, onStart }: { openChallenge: () => void; onStart: (s: Session) => void }) {
   const t = useT();
   const [tab, setTab] = useState<'dash' | 'history'>('dash');
   return (
@@ -17,7 +41,7 @@ export function Activity({ openChallenge }: { openChallenge: () => void }) {
         <button role="tab" aria-selected={tab === 'dash'} className={tab === 'dash' ? 'on' : ''} onClick={() => setTab('dash')}>{t('dashboard')}</button>
         <button role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>{t('practiceHistory')}</button>
       </div>
-      {tab === 'dash' ? <Dashboard openChallenge={openChallenge} /> : <History />}
+      {tab === 'dash' ? <Dashboard openChallenge={openChallenge} /> : <History onStart={onStart} />}
     </div>
   );
 }
@@ -45,8 +69,10 @@ function StatCard({ icon, value, label, period, onPeriod }: { icon: 'bolt' | 'ti
 
 function Dashboard({ openChallenge }: { openChallenge: () => void }) {
   const t = useT();
-  const history = useStore((s) => s.history);
+  const all = useStore((s) => s.history);
   const challenge = useStore((s) => s.challenge);
+  const [filter, setFilter] = useState<Filter>('all');
+  const history = all.filter((h) => matches(h, filter));
   const [pCount, setPCount] = useState<Period>('all');
   const [pTime, setPTime] = useState<Period>('all');
   const next = (p: Period) => PERIODS[(PERIODS.indexOf(p) + 1) % PERIODS.length];
@@ -56,6 +82,7 @@ function Dashboard({ openChallenge }: { openChallenge: () => void }) {
 
   return (
     <>
+      <Chips value={filter} onChange={setFilter} />
       <h2 className="block-title">{t('yourData')}</h2>
       <div className="stat-row">
         <StatCard icon="bolt" value={String(count)} label={t('practicesDone')} period={pCount} onPeriod={() => setPCount(next(pCount))} />
@@ -65,13 +92,13 @@ function Dashboard({ openChallenge }: { openChallenge: () => void }) {
 
       <h2 className="block-title">{t('challenges')}</h2>
       <div className="challenge-list">
-        {challenge.active ? <ChallengeCard ch={challenge.active} history={history} onClick={openChallenge} /> : (
+        {challenge.active ? <ChallengeCard ch={challenge.active} history={all} onClick={openChallenge} /> : (
           <button className="challenge-card add" onClick={openChallenge}>
             <span className="flag"><Icon name="plus" size={26} /></span>
             <span><small>{t('makeHabit')}</small><strong>{t('startChallenge')}</strong></span>
           </button>
         )}
-        {challenge.past.filter((c) => c.result !== 'left').map((c) => <ChallengeCard key={c.id} ch={c} history={history} />)}
+        {challenge.past.filter((c) => c.result !== 'left').map((c) => <ChallengeCard key={c.id} ch={c} history={all} />)}
       </div>
     </>
   );
@@ -148,6 +175,7 @@ function Calendar({ history }: { history: HistoryEntry[] }) {
           return (
             <button key={i} className={cls} onClick={() => setSel(sel === k ? null : k)} aria-pressed={sel === k} aria-label={d.toLocaleDateString(lang, { day: 'numeric', month: 'long' })}>
               {d.getDate()}
+              {done && <i className="cal-dots" aria-hidden>{'•'.repeat(Math.min(3, byDay.get(k)!.length))}</i>}
             </button>
           );
         })}
@@ -166,26 +194,112 @@ function Calendar({ history }: { history: HistoryEntry[] }) {
   );
 }
 
-function History() {
+function History({ onStart }: { onStart: (s: Session) => void }) {
   const t = useT();
   const lang = useLang();
-  const history = useStore((s) => s.history);
-  if (!history.length) return <p className="hint center empty">{t('noSessions')}</p>;
+  const all = useStore((s) => s.history);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [open, setOpen] = useState<string | null>(null);
+  const history = all.filter((h) => matches(h, filter));
+  const groups: [string, HistoryEntry[]][] = [];
+  for (const h of history) {
+    const k = dayKey(new Date(h.date));
+    const g = groups[groups.length - 1];
+    if (g && g[0] === k) g[1].push(h);
+    else groups.push([k, [h]]);
+  }
+  const heart = (id: string) => setState((s) => ({ history: s.history.map((h) => (h.id === id ? { ...h, fav: !h.fav } : h)) }));
   return (
-    <ul className="history">
-      {history.map((h) => (
-        <li key={h.id}>
-          <div className="h-date">
-            <strong>{new Date(h.date).getDate()}</strong>
-            <small>{new Date(h.date).toLocaleDateString(lang, { month: 'short' })}</small>
-          </div>
-          <div className="h-body">
-            <strong>{t(h.discipline)} · {variantLabel(h.discipline, h.variant, lang)}</strong>
-            <span>{new Date(h.date).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })} · {h.minutes} {t('min')} · {h.kcal} {t('calories')}</span>
-            {h.notes && <p>{h.notes}</p>}
-          </div>
-        </li>
-      ))}
-    </ul>
+    <>
+      <Chips value={filter} onChange={setFilter} fav />
+      {!history.length ? (
+        <p className="hint center empty">{t(filter === 'fav' ? 'noFavourites' : 'noSessions')}</p>
+      ) : (
+        <div className="history">
+          {groups.map(([k, list]) => (
+            <section key={k}>
+              <h3 className="h-day">{new Date(list[0].date).toLocaleDateString(lang, { weekday: 'short', day: '2-digit', month: 'short' })}</h3>
+              <ul>
+                {list.map((h) => (
+                  <li key={h.id} role="button" tabIndex={0} onClick={() => setOpen(h.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen(h.id))}>
+                    <MoveThumb moveId={PRACTICE_THUMB[practiceOfEntry(h.discipline, h.variant)]} className="h-thumb" />
+                    <div className="h-body">
+                      <strong>{historyTitle(h, t, lang)}</strong>
+                      <span>
+                        {h.minutes} {t(h.minutes === 1 ? 'minuteOne' : 'minutes')}{' '}
+                        <span role="img" aria-label={t(h.complete === false ? 'stoppedA11y' : 'completedA11y')}><Icon name={h.complete === false ? 'close' : 'check'} size={12} /></span>
+                      </span>
+                      {h.notes && <p>{h.notes}</p>}
+                    </div>
+                    <button className="h-fav" aria-label={t('favouriteA11y')} aria-pressed={!!h.fav} onClick={(e) => (e.stopPropagation(), heart(h.id))}>
+                      <Icon name="heart" size={20} filled={!!h.fav} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+      {open && all.some((h) => h.id === open) && <HistoryDetail entry={all.find((h) => h.id === open)!} onClose={() => setOpen(null)} onStart={onStart} heart={heart} />}
+    </>
   );
+}
+
+/** A past practice opened from the history: what it was, its settings, do it again or keep it as a preset. */
+function HistoryDetail({ entry: h, onClose, onStart, heart }: { entry: HistoryEntry; onClose: () => void; onStart: (s: Session) => void; heart: (id: string) => void }) {
+  const t = useT();
+  const lang = useLang();
+  const type = practiceOfEntry(h.discipline, h.variant);
+  const preset = h.snap ? { type, snap: h.snap } : null;
+  const presets = useStore((s) => s.presets ?? []);
+  const merged = preset ? presetState(getState(), preset, snapMinutes(preset)) : getState();
+  const rows = useSettingsRows(type, merged);
+  const again = useMemo(() => (preset && h.seed != null ? buildPractice(merged, h.seed) : null), [h.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const poses = again ? new Set(again.segments.map((s) => s.moveId).filter(Boolean)).size : 0;
+  const saved = !!preset && presets.some((p) => samePreset(p, preset));
+  const keep = () =>
+    preset && setState((s) => ({ presets: withPreset(s.presets ?? [], { id: `p-${Date.now().toString(36)}`, name: practiceName(type, h.snap!, lang), type, snap: h.snap!, createdAt: Date.now() }) }));
+  const start = () => {
+    if (!preset) return;
+    const s = again ?? buildPractice(merged, newSeed());
+    onStart({ ...s, audio: { teacherIdx: merged.audio.teacherIdx, genre: merged.audio.genre } });
+    onClose();
+  };
+  return (
+    <Sheet
+      className="history-detail"
+      onClose={onClose}
+      footer={preset ? (
+        <>
+          <button className="cta" onClick={start}>{t('startPractice')}</button>
+          {!saved && <button className="link" onClick={keep}>{t('saveAsPreset')}</button>}
+        </>
+      ) : undefined}
+    >
+      <MoveThumb moveId={PRACTICE_THUMB[type]} className="hd-thumb" />
+      <p className="hd-meta">
+        {new Date(h.date).toLocaleDateString(lang, { day: 'numeric', month: 'short' })} · {h.minutes} {t(h.minutes === 1 ? 'minuteOne' : 'minutes')}{' '}
+        <Icon name={h.complete === false ? 'close' : 'check'} size={12} />
+      </p>
+      <div className="hd-title">
+        <h1>{historyTitle(h, t, lang)}</h1>
+        <button className="icon-btn" aria-label={t('favouriteA11y')} aria-pressed={!!h.fav} onClick={() => heart(h.id)}><Icon name="heart" size={20} filled={!!h.fav} /></button>
+      </div>
+      {poses > 0 && <p className="hd-meta">{fill(t(h.discipline === 'yoga' ? 'nPoses' : 'nExercises'), { n: poses })} · {h.kcal} {t('calories')}</p>}
+      {h.notes && <p className="hd-notes">{h.notes}</p>}
+      {preset && (
+        <dl className="preset-rows">
+          {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+      )}
+    </Sheet>
+  );
+}
+
+/** "Beginner 1 Vinyasa": the level leads for the mat practices, as in Down Dog's history. */
+function historyTitle(h: HistoryEntry, t: ReturnType<typeof useT>, lang: ReturnType<typeof useLang>) {
+  const name = variantLabel(h.discipline, h.variant, lang);
+  const level = h.discipline === 'yoga' && h.variant !== 'nidra' ? h.snap?.yoga.level : h.discipline === 'pilates' ? h.snap?.pilates.level : undefined;
+  return level ? `${t(`level${level}` as StrKey)} ${name}` : name;
 }

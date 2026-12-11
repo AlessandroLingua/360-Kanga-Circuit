@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MusicEngine, unlockAudio } from '../audio/music';
+import { HIIT_GENRES, MAT_GENRES, MusicEngine, unlockAudio } from '../audio/music';
 import { listTeachers, speak, type Teacher } from '../audio/voice';
 import { Icon, RangeSlider, Sheet, type IconName } from '../components/kit';
 import { Preview } from '../components/Preview';
 import { autoPhaseSec, levelFromRegions, regionsFromLevel, type RegionLevels } from '../engine/fitness';
 import { HIIT, PILATES } from '../engine/library/fitness';
 import { autoLongSilence, type BreathPattern } from '../engine/mind';
-import { disciplineOf, isYogaPractice, surpriseOfDay, usesBoosts, usesMix, usesTheme, yogaModeOf } from '../engine/practice';
+import { disciplineOf, isYogaPractice, surpriseOfDay, usesBoosts, usesMix, usesTheme, yogaModeOf, boostsFor } from '../engine/practice';
 import { newSeed } from '../engine/rng';
-import type { InstructionLevel, Level, MusicGenre, Pace, PhaseLength, Session, YogaMode } from '../engine/types';
+import type { Equipment, InstructionLevel, Level, MusicGenre, Pace, PhaseLength, Session, YogaMode } from '../engine/types';
 import { fill, useLang, useT } from '../i18n';
 import { pickRow } from '../i18n/labels';
 import { BOOST_LABEL, MIX_LABEL, PRACTICE_LABEL, THEME_LABEL } from '../i18n/practice';
@@ -17,8 +17,6 @@ import { setState, useStore, type AppState } from '../store/store';
 import { ExercisesSheet, yogaPoolOf } from './PracticeSheets';
 import { buildPractice, currentType, MODE_REST, restMinutesOf, yogaCaps } from './practiceSession';
 
-const GENRES: MusicGenre[] = ['ambient', 'pianoStrings', 'acoustic', 'lofi', 'altBeats', 'electronic', 'hipHop', 'rock', 'brainWaves', 'nature', 'local', 'silent'];
-const ROMAN = ['0', 'I', 'II', 'III'];
 const PHASE_TO_STEP: Record<PhaseLength, number> = { none: 0, standard: 2, extended: 3 };
 
 export type SubSheet = 'type' | 'mix' | 'boost' | 'theme';
@@ -55,9 +53,9 @@ function useMore({ text }: { text: string }) {
   return { pill: <button className="more-pill" onClick={() => setOpen(!open)} aria-expanded={open}>{t('learnMore')}</button>, body: open ? <p className="ps-more">{text}</p> : null };
 }
 
-function Choices<T extends string | number>({ value, options, onChange, cols = 1 }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; cols?: 1 | 2 | 4 }) {
+function Choices<T extends string | number>({ value, options, onChange, cols = 1 }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; cols?: 1 | 2 | 3 | 4 }) {
   return (
-    <div className={`ps-choices ${cols === 2 ? 'two' : cols === 4 ? 'four' : ''}`} role="radiogroup">
+    <div className={`ps-choices ${cols === 2 ? 'two' : cols === 3 ? 'three' : cols === 4 ? 'four' : ''}`} role="radiogroup">
       {options.map((o) => (
         <button key={String(o.v)} role="radio" aria-checked={value === o.v} className={`ps-choice ${value === o.v ? 'on' : ''}`} onClick={() => onChange(o.v)}>{o.label}</button>
       ))}
@@ -89,7 +87,7 @@ export function PracticeSettings({ onClose, onStart, openSub }: { onClose: () =>
   };
 
   const yoga = isYogaPractice(type);
-  const boosts = (yoga ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [];
+  const boosts = boostsFor((yoga ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [], type);
   return (
     <>
       <Sheet title={t('practiceSettings')} onClose={onClose} className="ps-sheet" footer={<button className="cta" onClick={save}>{t('save')}</button>}>
@@ -126,6 +124,8 @@ export function PracticeSettings({ onClose, onStart, openSub }: { onClose: () =>
 type AudioProps = { audio: AppState['audio']; setAudio: (p: Partial<AppState['audio']>) => void };
 
 // ───────── HIIT ─────────
+const EQUIPMENT: Equipment[] = ['none', 'dumbbells', 'chair', 'bands'];
+export const EQUIP_LABEL: Record<Equipment, StrKey> = { none: 'eqNone', dumbbells: 'eqDumbbells', chair: 'eqChair', bands: 'eqBands' };
 function HiitBody({ type, cfg, set, audio, setAudio }: AudioProps & { type: string; cfg: AppState['hiit']; set: (p: Partial<AppState['hiit']>) => void }) {
   const t = useT();
   const lang = useLang();
@@ -136,23 +136,28 @@ function HiitBody({ type, cfg, set, audio, setAudio }: AudioProps & { type: stri
   const minLabel = (v: number) => (v === 0 ? t('none') : `${v.toLocaleString(lang)} ${t('minutesShort')}`);
   const autoWarm = Math.round(autoPhaseSec(cfg.minutes, 'warmup') / 30) / 2;
   const autoCool = Math.round(autoPhaseSec(cfg.minutes, 'cooldown') / 60);
+  // Down Dog's HIIT offers three levels; an older "less, silent holds" setting shows as the middle one
   const INSTR: { v: InstructionLevel; label: string }[] = [
-    { v: 'least', label: t('instrLeast') }, { v: 'defaultSilence', label: t('instrLess') }, { v: 'default', label: t('instrStd') }, { v: 'full', label: t('instrFull') },
+    { v: 'least', label: t('instrFew') }, { v: 'default', label: t('instrLess') }, { v: 'full', label: t('instrFullExpl') },
   ];
   return (
     <>
-      <MusicPanel audio={audio} setAudio={setAudio} />
+      <MusicPanel audio={audio} setAudio={setAudio} hiit />
       <Panel icon="list" title={t('explanation')} sub={t('explanationSub')} action={more.pill}>
         {more.body}
-        <Choices value={cfg.instruction} options={INSTR.map((o) => ({ v: o.v, label: o.label }))} onChange={(v) => set({ instruction: v })} cols={4} />
+        <Choices value={cfg.instruction === 'defaultSilence' ? 'default' : cfg.instruction} options={INSTR.map((o) => ({ v: o.v, label: o.label }))} onChange={(v) => set({ instruction: v })} cols={3} />
         <label className="ps-check"><input type="checkbox" checked={audio.subtitles} onChange={(e) => setAudio({ subtitles: e.target.checked })} /> {t('subtitles')}</label>
       </Panel>
+      {st !== 'stretch' && (
+        <Panel icon="dumbbell" title={t('equipment')}>
+          <Choices value={cfg.equipment ?? 'none'} options={EQUIPMENT.map((v) => ({ v, label: t(EQUIP_LABEL[v]) }))} onChange={(v) => set({ equipment: v })} />
+        </Panel>
+      )}
       {([['upper', 'arm', 'upperBody'], ['lower', 'legs', 'lowerBody'], ['core', 'core', 'coreBody']] as const).map(([g, icon, k]) => (
         <Panel key={g} icon={icon} title={t(k)}>
-          <RangeSlider label={t(k)} value={regions[g]} min={0} max={3} step={1} onChange={(v) => set({ regions: { ...regions, [g]: v } as RegionLevels })} format={(v) => fill(t('levelN'), { n: ROMAN[v] })} minLabel={fill(t('levelN'), { n: ROMAN[0] })} maxLabel={fill(t('levelN'), { n: ROMAN[3] })} />
+          <RangeSlider label={t(k)} value={regions[g]} min={0} max={3} step={1} onChange={(v) => set({ regions: { ...regions, [g]: v } as RegionLevels })} format={(v) => fill(t('levelN'), { n: v })} minLabel={fill(t('levelN'), { n: 0 })} maxLabel={fill(t('levelN'), { n: 3 })} />
         </Panel>
       ))}
-      <VoicePanel audio={audio} setAudio={setAudio} />
       <ModelPanel />
       {st !== 'stretch' && (
         <>
@@ -216,14 +221,14 @@ function MatBody({ kind, mode, caps, cfg, set, audio, setAudio }: AudioProps & {
         <Choices value={Math.min(cfg.level, maxLevel) as Level} options={([1, 2, 3, 4, 5] as const).filter((v) => v <= maxLevel).map((v) => ({ v, label: t(`level${v}`) }))} onChange={(v) => set({ level: v })} />
       </Panel>
       <VoicePanel audio={audio} setAudio={setAudio} />
-      <ModelPanel />
       <MusicPanel audio={audio} setAudio={setAudio} />
       <Panel icon="list" title={t('instructions')} sub={t('explanationSub')} action={ins.pill}>
         {ins.body}
-        <Choices value={cfg.instruction === 'full' ? 'full' : 'default'} options={[{ v: 'default', label: t('instrLess') }, { v: 'full', label: t('instrComplete') }]} onChange={(v) => set({ instruction: v as InstructionLevel })} cols={2} />
+        <Choices value={cfg.instruction === 'full' ? 'full' : 'default'} options={[{ v: 'default', label: t('instrDirect') }, { v: 'full', label: t('instrComplete') }]} onChange={(v) => set({ instruction: v as InstructionLevel })} cols={2} />
         <label className="ps-check"><input type="checkbox" checked={audio.subtitles} onChange={(e) => setAudio({ subtitles: e.target.checked })} /> {t('subtitles')}</label>
         {kind === 'yoga' && <label className="ps-check"><input type="checkbox" checked={!!cfg.sanskrit} onChange={(e) => set({ sanskrit: e.target.checked })} /> {t('nomenclature')}: {t('sanskrit')}</label>}
       </Panel>
+      <ModelPanel />
       <Panel icon="flame" title={t('warmup')} sub={t(kind === 'yoga' ? 'warmupYogaNote' : 'warmupPilatesNote')}>
         <RangeSlider label={t('warmup')} value={cfg.warmupStep ?? PHASE_TO_STEP[cfg.warmup]} min={0} max={4} step={1} onChange={(v) => set({ warmupStep: v })} format={(v) => step(PHASE, v)} minLabel={t('stepNone')} maxLabel={t('stepSuper')} />
       </Panel>
@@ -276,7 +281,9 @@ function MeditationBody({ type, cfg, set, audio, setAudio }: AudioProps & { type
 }
 
 // ───────── music with live preview ─────────
-function MusicPanel({ audio, setAudio }: AudioProps) {
+function MusicPanel({ audio, setAudio, hiit }: AudioProps & { hiit?: boolean }) {
+  const base = [...(hiit ? HIIT_GENRES : MAT_GENRES), 'local', 'silent'] as MusicGenre[];
+  const GENRES = base.includes(audio.genre) ? base : [audio.genre, ...base];
   const t = useT();
   const engine = useRef<MusicEngine | null>(null);
   const [playing, setPlaying] = useState<MusicGenre | null>(null);

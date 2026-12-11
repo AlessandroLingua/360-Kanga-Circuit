@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MusicEngine } from '../audio/music';
+import { HIIT_GENRES, MAT_GENRES, MusicEngine } from '../audio/music';
 import { isSpeaking, listTeachers, pauseSpeaking, setVoiceVolume, speak, stopSpeaking, type Teacher } from '../audio/voice';
 import { prefetchNeural } from '../audio/neural';
 import { FigureCanvas } from '../components/FigureCanvas';
@@ -11,7 +11,8 @@ import { useLang, useT } from '../i18n';
 import { broadcastTv, startCast } from '../services/cast';
 import { clipFor } from '../services/clips';
 import { estimateCalories, logToHealth } from '../services/health';
-import { clearPref, dislikeMove, getState, likeMove, setState, useStore } from '../store/store';
+import { clearPref, DEFAULT_PLAYER_PREFS, dislikeMove, getState, likeMove, setState, useStore, type PlayerPrefs } from '../store/store';
+import type { PresetSnap } from '../store/presets';
 import { fmt } from '../components/ui';
 import { Icon, MoveThumb, Switch } from '../components/kit';
 import { phaseLabel, variantLabel } from '../i18n/variant';
@@ -19,7 +20,6 @@ import { phaseLabel, variantLabel } from '../i18n/variant';
 /** With subtitles on, the floor line moves up so the text fits below it (see .subtitle in styles.css). */
 const SUB_FLOOR = 0.7;
 /** Genres that can be switched to mid-session ("my music" needs files picked in the settings). */
-const PLAYER_GENRES: MusicGenre[] = ['ambient', 'pianoStrings', 'acoustic', 'lofi', 'altBeats', 'electronic', 'hipHop', 'rock', 'brainWaves', 'nature', 'silent'];
 
 /**
  * Music/voice balance: 0 = music only, 0.5 = both full, 1 = voice only.
@@ -34,9 +34,16 @@ const subtitleTime = (text: string) => Math.max(3.5, text.split(/\s+/).length * 
 export function Player({ session, onExit }: { session: Session; onExit: () => void }) {
   const t = useT();
   const lang = useLang();
-  const audio = useStore((s) => s.audio);
+  const stored = useStore((s) => s.audio);
+  // a preset brings its own voice and music without touching the normal settings
+  const [presetAudio, setPresetAudio] = useState(session.audio);
+  const audio = presetAudio ? { ...stored, ...presetAudio } : stored;
   const likes = useStore((s) => s.likes);
   const dislikes = useStore((s) => s.dislikes);
+  const prefs = useStore((s) => s.playerPrefs) ?? DEFAULT_PLAYER_PREFS;
+  const setPref = (p: Partial<PlayerPrefs>) => setState((s) => ({ playerPrefs: { ...DEFAULT_PLAYER_PREFS, ...s.playerPrefs, ...p } }));
+  const [askExit, setAskExit] = useState(false);
+  const [genres, setGenres] = useState(false);
   const offs = useMemo(() => offsets(session), [session]);
 
   const [ready, setReady] = useState(false);
@@ -197,7 +204,9 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
   useEffect(() => {
     if (idx === prevIdx.current || !ready) return;
     prevIdx.current = idx;
-    if (session.discipline === 'hiit') music.current?.bell(session.segments[idx].kind === 'rest' ? 'soft' : 'high');
+    // (one bell for the whole circuit preview, not one per previewed move)
+    if (session.discipline === 'hiit' && !(session.segments[idx].preview && session.segments[idx - 1]?.preview))
+      music.current?.bell(session.segments[idx].kind === 'rest' ? 'soft' : 'high');
     if (session.segments[idx].kind === 'breath') breathPhase.current = -1;
   }, [idx, session, ready]);
 
@@ -307,6 +316,8 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
     if (!ready) return;
     const sg = session.segments[idx];
     // as in Down Dog's HIIT: every rest opens with "NEXT UP" while the next move is demonstrated
+    // the circuit preview names each move's place instead ("first move", "second move", …)
+    if (sg.preview) return showFlash(sg.title);
     if (sg.kind === 'rest' && sg.moveId) return showFlash(t('nextUpBig'));
     const ph = sg.phase;
     if (ph === lastPhase.current) return;
@@ -378,7 +389,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
   const pref = move ? (likes.includes(move.id) ? 'like' : dislikes.includes(move.id) ? 'dislike' : null) : null;
   const audioOnly = session.audioOnly || (!move && !isRest);
 
-  const show = chrome || paused || gear || !ready;
+  const show = chrome || paused || gear || !ready || waiting;
   const changeMix = (mix: number) => {
     music.current?.setVolume(getState().audio.musicVolume * musicShare(mix));
     setVoiceVolume(voiceShare(mix));
@@ -391,16 +402,17 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
   };
 
   return (
-    <div className={`player dd ${show ? 'show' : ''}`} ref={rootRef} onPointerMove={(e) => e.pointerType === 'mouse' && wake()}>
+    <div className={`player dd ${show ? 'show' : ''} ${waiting ? 'waiting' : ''}`} ref={rootRef} onPointerMove={(e) => e.pointerType === 'mouse' && wake()}>
       <div
-        className={`stage ${seg.kind === 'rest' ? 'rest' : ''}`}
+        className={`stage ${seg.kind === 'rest' ? 'rest' : ''} ${prefs.mirror ? 'mirror' : ''}`}
         onClick={() => {
           if (waiting) return begin();
           if (gear) return setGear(false);
-          if (chrome) {
-            clearTimeout(hideTimer.current);
-            setChrome(false);
-          } else wake();
+          // as in Down Dog: a tap pauses (controls stay up), the next one resumes and hides them
+          clearTimeout(hideTimer.current);
+          const resuming = paused;
+          togglePause();
+          setChrome(!resuming);
         }}
       >
         {audioOnly ? (
@@ -412,25 +424,24 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
         )}
         {flash && <div className="phase-flash" key={flash}>{flash}</div>}
         {/* the last three seconds of a HIIT interval count down big in the middle */}
-        {hiit && ready && !waiting && segLeft > 0 && segLeft <= 3 && <div className="count-big" key={Math.ceil(segLeft)}>{Math.ceil(segLeft)}</div>}
+        {hiit && prefs.countdown && ready && !waiting && segLeft > 0 && segLeft <= 3 && <div className="count-big" key={Math.ceil(segLeft)}>{Math.ceil(segLeft)}</div>}
         {showSubs && subtitle && <div className="subtitle">{subtitle}</div>}
         {!ready && <div className="loading-badge">…</div>}
         {ready && waiting && <div className="tap-start">{t('tapToStart')}</div>}
-        {paused && !waiting && <button className="paused-overlay" onClick={(e) => (e.stopPropagation(), togglePause())} aria-label={t('resume')}><Icon name="play" size={34} /></button>}
       </div>
 
       {/* with the controls hidden, Down Dog keeps the exercise name and the music in the corners */}
       <div className="pl-hud" aria-hidden={show}>
         <span className="pl-hud-name">
-          {isRest && nextMove ? moveName(nextMove, { lang, sanskrit: false }) : isRest ? t('rest') : move ? moveName(move, { lang, sanskrit: false }) : seg.title}
-          {hiit && <b>{Math.ceil(segLeft)}</b>}
+          {!prefs.names ? null : isRest && nextMove ? moveName(nextMove, { lang, sanskrit: false }) : isRest ? t('rest') : move ? moveName(move, { lang, sanskrit: false }) : seg.title}
+          {hiit && prefs.countdown && <b>{Math.ceil(segLeft)}</b>}
         </span>
         <span>{t(`g_${audio.genre}`)}</span>
       </div>
 
       {/* top bar: exit · music/voice balance · music */}
       <div className="pl-top">
-        <button className="pl-exit" onClick={() => (ready && !waiting ? finish(true) : onExit())}>
+        <button className="pl-exit" onClick={() => (ready && !waiting ? (setAskExit(true), setGear(false), !paused && togglePause()) : onExit())}>
           <span className="pl-circle"><Icon name="left" size={18} /></span>
           <span>{t('exit')}</span>
         </button>
@@ -453,7 +464,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
       {/* bottom: current move · likes · exercise strip · timeline · transport */}
       <div className="pl-bottom">
         <div className="pl-now">
-          {move && seg.kind !== 'savasana' && move.id !== 'savasana' && (
+          {prefs.likes && move && seg.kind !== 'savasana' && move.id !== 'savasana' && (
             <div className="pl-prefs">
               <button className={`pl-circle ${pref === 'like' ? 'on' : ''}`} onClick={() => (pref === 'like' ? clearPref(move.id) : likeMove(move.id))} title={t('likedNote')} aria-pressed={pref === 'like'}><Icon name="thumbUp" size={16} /></button>
               <button className={`pl-circle ${pref === 'dislike' ? 'on bad' : ''}`} onClick={() => (pref === 'dislike' ? clearPref(move.id) : dislikeMove(move.id))} title={t('dislikedNote')} aria-pressed={pref === 'dislike'}><Icon name="thumbDown" size={16} /></button>
@@ -468,7 +479,7 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
               return (
                 <button key={f.from} className={`film ${on ? 'on' : ''} ${f.to < idx ? 'done' : ''}`} onClick={() => seek(f.from)} aria-current={on || undefined}>
                   <MoveThumb moveId={f.moveId} className="film-thumb" />
-                  {on && !isRest && <em className="film-time">{fmt(segLeft)}</em>}
+                  {on && !isRest && prefs.countdown && <em className="film-time">{fmt(segLeft)}</em>}
                   <span>{f.title}</span>
                 </button>
               );
@@ -509,28 +520,68 @@ export function Player({ session, onExit }: { session: Session; onExit: () => vo
 
       {gear && (
         <div className="pl-pop" role="dialog" aria-label={t('settings')}>
-          <div className="pl-pop-row">
-            <span>{t('subtitles')}</span>
-            <Switch on={showSubs} onChange={setShowSubs} label={t('subtitles')} />
-          </div>
-          <button className="pl-pop-row pl-pop-btn" onClick={async () => { const r = await startCast(); if (r === 'window') alert(t('castHelp')); }}>
-            <span>{t('cast')}</span>
-            <Icon name="tv" size={18} />
+          <button className="pl-pop-row pl-pop-btn" aria-expanded={genres} onClick={() => setGenres(!genres)}>
+            <span>{t('music')}</span>
+            <span className="pl-pop-val">{t(`g_${audio.genre}`)} <Icon name={genres ? 'down' : 'right'} size={14} /></span>
           </button>
-          <div className="pl-pop-title">{t('music')}</div>
-          <div className="pl-genres">
-            {(PLAYER_GENRES.includes(audio.genre) ? PLAYER_GENRES : [audio.genre, ...PLAYER_GENRES]).map((g) => (
+          {genres && <div className="pl-genres">
+            {(() => { const list: MusicGenre[] = [...(hiit ? HIIT_GENRES : MAT_GENRES), 'silent']; return list.includes(audio.genre) ? list : [audio.genre, ...list]; })().map((g) => (
               <button
                 key={g}
                 className={audio.genre === g ? 'on' : ''}
                 onClick={() => {
-                  setState((s) => ({ audio: { ...s.audio, genre: g } }));
+                  if (presetAudio) setPresetAudio({ ...presetAudio, genre: g });
+                  else setState((s) => ({ audio: { ...s.audio, genre: g } }));
                   music.current?.start(g, session.discipline);
                 }}
               >
                 {t(`g_${g}`)}
               </button>
             ))}
+          </div>}
+          {([
+            ['showNames', prefs.names, (v: boolean) => setPref({ names: v })],
+            ['showLikes', prefs.likes, (v: boolean) => setPref({ likes: v })],
+            ['showSubtitles', showSubs, setShowSubs],
+            ['showCountdown', prefs.countdown, (v: boolean) => setPref({ countdown: v })],
+            ['showTimeline', prefs.timeline, (v: boolean) => setPref({ timeline: v })],
+            ['mirrorVideo', prefs.mirror, (v: boolean) => setPref({ mirror: v })],
+          ] as const).map(([k, on, change]) => (
+            <div key={k} className="pl-pop-row">
+              <span>{t(k)}</span>
+              <Switch on={on} onChange={change} label={t(k)} />
+            </div>
+          ))}
+          <button className="pl-pop-row pl-pop-btn" onClick={async () => { const r = await startCast(); if (r === 'window') alert(t('castHelp')); }}>
+            <span>{t('cast')}</span>
+            <Icon name="tv" size={18} />
+          </button>
+        </div>
+      )}
+
+      {/* "Timeline always visible": a thin progress line while the controls are hidden */}
+      {prefs.timeline && !show && <div className="pl-mini-bar" aria-hidden><i style={{ width: `${(elapsed / session.totalSeconds) * 100}%` }} /></div>}
+
+      {askExit && (
+        <div className="pl-confirm" role="alertdialog" aria-modal="true" aria-labelledby="pl-exit-t">
+          <div>
+            <h2 id="pl-exit-t">{t('exit')}</h2>
+            <p>{t('exitQ')}</p>
+            <button
+              className="cta"
+              onClick={() => {
+                setAskExit(false);
+                // a practice left within its first minute is not worth a history entry (Down Dog goes straight home)
+                if (active.current.reduce((a, x) => a + x, 0) < 60) {
+                  stopSpeaking();
+                  music.current?.pause(true);
+                  onExit();
+                } else finish(true);
+              }}
+            >
+              {t('okBtn')}
+            </button>
+            <button className="link" onClick={() => (setAskExit(false), paused && togglePause())}>{t('cancelBtn')}</button>
           </div>
         </div>
       )}
@@ -587,7 +638,7 @@ function Summary({ session, active, early, startedAt, onDone }: { session: Sessi
     const end = new Date(startedAt.getTime() + practised * 1000);
     setState((s) => ({
       history: [
-        { id: session.id, date: startedAt.toISOString(), discipline: session.discipline, variant: session.variant, minutes: Math.max(1, Math.round(minutes)), kcal, notes },
+        { id: session.id, date: startedAt.toISOString(), discipline: session.discipline, variant: session.variant, minutes: Math.max(1, Math.round(minutes)), kcal, notes, complete: !early, seed: session.seed, ...(session.snap ? { snap: session.snap as PresetSnap } : {}) },
         ...s.history.filter((h) => h.id !== session.id),
       ],
     }));

@@ -1,6 +1,7 @@
 import { translateCues } from '../../i18n/catalog';
 import { buildPilatesCatalog } from './pilatesCatalog';
 import { buildHiitCatalog } from './hiitCatalog';
+import { HIIT_EQUIPMENT } from './hiitEquipment';
 import type { FocusArea, L10n, Move, Position } from '../types';
 
 const n = (en: string, it: string, es: string, fr: string, de: string, pt: string): L10n => ({ en, it, es, fr, de, pt });
@@ -194,6 +195,6 @@ const HIIT_CORE: Move[] = [
 
 const CORE_BY_ID: Record<string, Move> = Object.fromEntries([...PILATES, ...HIIT_CORE].map((m) => [m.id, m]));
 /** Core HIIT moves plus the extended catalog (figures borrowed from core / yoga moves). */
-export const HIIT: Move[] = translateCues([...HIIT_CORE, ...buildHiitCatalog((id) => CORE_BY_ID[id], HIIT_CORE.map((m) => m.name.en))]);
+export const HIIT: Move[] = [...translateCues([...HIIT_CORE, ...buildHiitCatalog((id) => CORE_BY_ID[id], HIIT_CORE.map((m) => m.name.en))]), ...HIIT_EQUIPMENT];
 
 export const FITNESS_BY_ID: Record<string, Move> = Object.fromEntries([...PILATES, ...HIIT].map((m) => [m.id, m]));

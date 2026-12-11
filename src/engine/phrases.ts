@@ -28,6 +28,8 @@ const P = {
   rest: { en: 'Rest', it: 'Recupero', es: 'Descanso', fr: 'Repos', de: 'Pause', pt: 'Descanso' },
   go: { en: 'Go!', it: 'Via!', es: '¡Ya!', fr: 'Go !', de: 'Los!', pt: 'Vai!' },
   halfway: { en: 'Halfway there, keep going.', it: 'Sei a metà, continua.', es: 'A mitad, sigue.', fr: 'À mi-chemin, continue.', de: 'Halbzeit, weiter so.', pt: 'Metade, continue.' },
+  startCircuit: { en: "Let's start your circuit", it: 'Iniziamo il circuito', es: 'Empecemos el circuito', fr: 'Commençons le circuit', de: 'Starten wir den Zirkel', pt: 'Vamos começar o circuito' },
+  moveOrd: { en: 'First move|Second move|Third move|Fourth move|Fifth move|Sixth move', it: 'Primo esercizio|Secondo esercizio|Terzo esercizio|Quarto esercizio|Quinto esercizio|Sesto esercizio', es: 'Primer ejercicio|Segundo ejercicio|Tercer ejercicio|Cuarto ejercicio|Quinto ejercicio|Sexto ejercicio', fr: 'Premier exercice|Deuxième exercice|Troisième exercice|Quatrième exercice|Cinquième exercice|Sixième exercice', de: 'Erste Übung|Zweite Übung|Dritte Übung|Vierte Übung|Fünfte Übung|Sechste Übung', pt: 'Primeiro exercício|Segundo exercício|Terceiro exercício|Quarto exercício|Quinto exercício|Sexto exercício' },
   round: { en: 'Round', it: 'Round', es: 'Ronda', fr: 'Tour', de: 'Runde', pt: 'Rodada' },
   warmup: { en: 'Warm-up', it: 'Riscaldamento', es: 'Calentamiento', fr: 'Échauffement', de: 'Aufwärmen', pt: 'Aquecimento' },
   cooldown: { en: 'Cool-down', it: 'Defaticamento', es: 'Vuelta a la calma', fr: 'Retour au calme', de: 'Cool-down', pt: 'Desaquecimento' },

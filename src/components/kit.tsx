@@ -7,6 +7,7 @@ import { useStore } from '../store/store';
 
 // ───────── icons (stroke icons, inherit currentColor) ─────────
 const P = {
+  bookmark: 'M6 3h12v18l-6-4-6 4z',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
@@ -48,6 +49,7 @@ const P = {
   bolt2: 'M13 2 4 14h7l-1 8 9-12h-7z',
   pause: 'M8 5v14M16 5v14',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  dumbbell: 'M6.5 6.5l11 11M3 10l7-7M14 21l7-7M5 12l-2 2 7 7 2-2M12 5l2-2 7 7-2 2',
   cc: 'M3 6h18v12H3zM10.5 10.2a2.2 2.2 0 1 0 0 3.6M17 10.2a2.2 2.2 0 1 0 0 3.6',
   tv: 'M3 6h18v11H3zM8 21h8M12 17v4',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z',
@@ -58,9 +60,9 @@ const P = {
 } as const;
 export type IconName = keyof typeof P;
 
-export function Icon({ name, size = 20, stroke = 2 }: { name: IconName; size?: number; stroke?: number }) {
+export function Icon({ name, size = 20, stroke = 2, filled = false }: { name: IconName; size?: number; stroke?: number; filled?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === 'dots' ? 3.5 : stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={name === 'dots' ? 3.5 : stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={P[name]} />
     </svg>
   );

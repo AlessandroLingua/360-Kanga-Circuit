@@ -1,10 +1,11 @@
 import { moveName, speakTime } from './cues';
-import { HIIT, PILATES } from './library/fitness';
+import { CIRCUIT_COUNT, HALF_LINES, LAST_ROUND, LAST_TEN, NEXT_AGAIN, NEXT_FIRST, PUSH_LINES, REST_LINES, ROUND_LINES, rotate, TO_FEET, TO_FLOOR } from './coach';
+import { FITNESS_BY_ID, HIIT, PILATES } from './library/fitness';
 import { YOGA_BY_ID } from './library/yoga';
 import { allowed, mixWeight, moveGroups, MIX_GROUPS, type Constraints, type HiitStructure, type MixGroup, type MixValues } from './practice';
 import { ph, tr, hasLang } from './phrases';
 import { Rng } from './rng';
-import type { Cue, FocusArea, InstructionLevel, Lang, Level, Move, Pace, PhaseLength, Segment, Session } from './types';
+import { gearEquipment, type Cue, type Equipment, type FocusArea, type InstructionLevel, type Lang, type Level, type Move, type Pace, type PhaseLength, type Segment, type Session } from './types';
 import { PACE_BREATH_SECONDS } from './types';
 import { HOLD_STEP, PHASE_STEP } from './yoga';
 
@@ -41,6 +42,8 @@ export interface FitnessConfig {
   /** When set, replaces `focus` with per-group weights. */
   mix?: MixValues;
   constraints?: Constraints;
+  /** HIIT equipment (Down Dog's "Equipment"): its exercises join the workout and are favoured. */
+  equipment?: Equipment;
   /** Difficulty per body area, 0 (easiest) … 3: caps the level of moves that train that area. */
   regions?: RegionLevels;
   /** Fixed warm-up / cool-down length in minutes; `undefined` = chosen from the session length. */
@@ -136,6 +139,25 @@ const zoneOf = (m: Move): 'stand' | 'hands' | 'mat' =>
   m.position === 'standing' ? 'stand' : m.position === 'armBalance' || m.position === 'kneeling' || m.position === 'inverted' ? 'hands' : 'mat';
 /** Stretches belong to the warm-up flow or the cool-down, never to a work interval. */
 const isStretch = (m: Move) => /stretch|opener|\bfold\b|deep breath|knee hug/i.test(m.name.en ?? '');
+/** Pilates moves done lying on the side (Down Dog runs them as a series, one side then the other). */
+const SIDE_LYING = /fianco|^sideKick$|^clam$/i;
+/** Base positions that open each Pilates block (sitting, on the back, hands and knees, on the belly…). */
+const PILATES_ANCHORS = new Set(['px_posizioneSeduta', 'px_posizioneSupinaConGinocchiaPiegate', 'px_tavolo', 'px_posizioneProna', 'px_preparazionePosizioneSulFianco', 'px_panca']);
+const PILATES_WARM: { anchor: string; positions: Move['position'][]; n: number }[] = [
+  { anchor: 'px_posizioneSeduta', positions: ['seated'], n: 3 },
+  { anchor: 'px_tavolo', positions: ['kneeling'], n: 3 },
+  { anchor: '', positions: ['inverted'], n: 1 },
+];
+const PILATES_BLOCKS: { anchor: string; positions: Move['position'][]; share: number; side?: boolean }[] = [
+  { anchor: 'px_posizioneSeduta', positions: ['seated'], share: 0.1 },
+  { anchor: 'px_posizioneSupinaConGinocchiaPiegate', positions: ['supine'], share: 0.14 },
+  { anchor: 'px_tavolo', positions: ['kneeling'], share: 0.12 },
+  { anchor: 'px_posizioneSupinaConGinocchiaPiegate', positions: ['supine'], share: 0.2 },
+  { anchor: 'px_posizioneProna', positions: ['prone'], share: 0.1 },
+  { anchor: 'px_preparazionePosizioneSulFianco', positions: [], share: 0.24, side: true },
+  { anchor: 'px_panca', positions: ['armBalance', 'inverted'], share: 0.1 },
+];
+
 /** Order of the zones round after round: back on the feet between floor blocks, as Down Dog does. */
 const ZONES = ['stand', 'hands', 'stand', 'mat'] as const;
 
@@ -144,7 +166,11 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
   const L = cfg.lang;
   const st = cfg.structure;
   const base = cfg.discipline === 'hiit' ? HIIT : PILATES;
-  const fits = (m: Move) => allowed(m, cfg.constraints) && levelOk(m, cfg) && !cfg.dislikes.includes(m.id);
+  const equip = cfg.equipment ?? 'none';
+  /** Equipment exercises only with that equipment; the chair moves only with the chair. */
+  const gearOf = (m: Move) => (m.gear ? gearEquipment(m.gear) : m.prop === 'chair' ? 'chair' : undefined);
+  const equipOk = (m: Move) => { const g = gearOf(m); return !g || g === equip; };
+  const fits = (m: Move) => equipOk(m) && allowed(m, cfg.constraints) && levelOk(m, cfg) && !cfg.dislikes.includes(m.id);
   // strict filters (only standing, no wrists…) can leave very few moves: borrow compatible ones from the other library
   const lib = base.filter(fits).length >= 5 ? base : [...base, ...(base === HIIT ? PILATES : HIIT).filter(fits)];
   const sav = Math.min((cfg.savasanaMin ?? 0) * 60, Math.max(5, cfg.minutes) * 60 * 0.3);
@@ -154,7 +180,7 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
   const breath = PACE_BREATH_SECONDS[cfg.pace];
   const used = new Map<string, number>();
   const focus = FOCUS_MAP[cfg.focus];
-  const ok = (m: Move) => levelOk(m, cfg) && !cfg.dislikes.includes(m.id) && allowed(m, cfg.constraints);
+  const ok = (m: Move) => equipOk(m) && levelOk(m, cfg) && !cfg.dislikes.includes(m.id) && allowed(m, cfg.constraints);
   /** When set, picks favour moves that train this Mix group (circuits / progression). */
   let only: MixGroup | undefined;
   const weight = (m: Move, target: number) => {
@@ -166,13 +192,19 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
       if (cfg.focus === 'cardio') w *= m.met / 5;
     }
     if (cfg.likes.includes(m.id)) w *= 2.5;
+    // with equipment chosen, most of the workout uses it (as in Down Dog)
+    if (equip !== 'none' && gearOf(m) === equip) w *= 5;
     w *= Math.pow(0.15, used.get(m.id) ?? 0);
     if (segs[segs.length - 1]?.moveId === m.id) w *= 0.02; // never the same move twice in a row
     w *= Math.exp(-Math.abs(m.intensity - target) / 1.6);
     return w;
   };
+  /** Set during the work block: with equipment chosen, most picks come from its exercises (as in Down Dog). */
+  let equipPool: Move[] = [];
   const pick = (pool: Move[], target: number) => {
-    const m = r.weighted(pool, (x) => weight(x, target));
+    const share = equip === 'chair' ? 0.85 : 0.7;
+    const own = equipPool.length && r.chance(share) ? r.weighted(equipPool, (x) => weight(x, target)) : undefined;
+    const m = own ?? r.weighted(pool, (x) => weight(x, target));
     if (m) used.set(m.id, (used.get(m.id) ?? 0) + 1);
     return m;
   };
@@ -193,22 +225,37 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
       free += speakTime(full) + 1.5;
     }
     if (hiit) {
-      // halfway: the call, or (every other move) a push to keep the form
+      // halfway, then a push or two (a different one every exercise), the last ten seconds and the countdown
+      const k = segs.filter((x) => x.kind === 'move').length;
       if (mid < dur && free <= mid) {
-        cues.push({ at: mid, text: ph(segs.length % 2 ? 'halfway' : 'keepMoving', L) });
-        // and the breath between halfway and the countdown
-        if (dur >= 30) cues.push({ at: Math.round((mid + dur - 4) / 2), text: ph('breatheDeep', L) });
+        const half = tr(HALF_LINES[k % HALF_LINES.length], L);
+        cues.push({ at: mid, text: half });
+        const lastTen = dur >= 30 ? dur - 10 : dur - 4;
+        let at = mid + speakTime(half) + 4;
+        for (const line of rotate(PUSH_LINES, k).slice(0, 2).map((x) => tr(x, L))) {
+          if (at + speakTime(line) > lastTen - 1.5) break;
+          cues.push({ at: Math.round(at * 10) / 10, text: line });
+          at += speakTime(line) + 5;
+        }
+        if (dur >= 30 && k % 2 === 0) cues.push({ at: dur - 10, text: tr(LAST_TEN, L) });
       }
       if (dur >= 10) cues.push({ at: dur - 4, text: ph('three', L) });
     } else if (cfg.instruction === 'full' && dur > 30) cues.push({ at: dur * 0.55, text: ph('keepMoving', L) });
     return cues;
   };
+  let lastPos: string | undefined;
   const push = (m: Move, dur: number, phase: string, side?: 'right' | 'left', pre?: string) => {
     const cues = cueFor(m, dur, side);
     // the rest just said how to do it: the start only names it
     const prev = segs[segs.length - 1];
     if (prev?.kind === 'rest' && prev.moveId === m.id && prev.cues.length > 1) cues[0].text = `${name(m)}${side ? `, ${ph(side === 'right' ? 'rightSide' : 'leftSide', L)}` : ''}`;
     if (pre) cues[0].text = `${pre} ${cues[0].text}`;
+    // getting down to the mat or back up, said as the exercise starts
+    if (cfg.discipline === 'hiit' && m.discipline !== 'yoga' && lastPos && cfg.instruction !== 'least') {
+      const floor = (p: string) => p !== 'standing';
+      if (floor(m.position) !== floor(lastPos)) cues[0].text += ` ${tr(floor(m.position) ? TO_FLOOR : TO_FEET, L)}`;
+    }
+    lastPos = m.position;
     segs.push({
       kind: 'move',
       moveId: m.id,
@@ -224,10 +271,21 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
   // the rest names the next move and, with time, says how to do it while the figure shows it
   const restCues = (dur: number, nextM?: Move): Cue[] => {
     if (!nextM) return [{ at: 0, text: ph('rest', L) }];
-    const cues: Cue[] = [{ at: 0, text: `${ph('rest', L)}. ${ph('nextUp', L)}: ${name(nextM)}` }];
+    const k = segs.length;
+    const again = segs.some((x) => x.kind === 'move' && x.moveId === nextM.id);
+    const next = `${tr((again ? NEXT_AGAIN : NEXT_FIRST)[k % 2], L)}: ${name(nextM)}`;
+    // a short rest just names what comes; a longer one breathes first, then announces it and says how
+    const cues: Cue[] = [];
+    let at = 0;
+    if (dur >= 15 && cfg.instruction !== 'least') {
+      const line = tr(REST_LINES[k % REST_LINES.length], L);
+      cues.push({ at: 0, text: line });
+      at = speakTime(line) + 2;
+    }
+    cues.push({ at: Math.round(at * 10) / 10, text: cues.length ? next : `${ph('rest', L)}. ${next}` });
+    at += speakTime(cues[cues.length - 1].text) + 1.5;
     const tip = hasLang(nextM.short, L) ? tr(nextM.short, L) : '';
-    const at = speakTime(cues[0].text) + 1.5;
-    if (tip && cfg.instruction !== 'least' && at + speakTime(tip) < dur - 3) cues.push({ at: Math.round(at * 10) / 10, text: tip });
+    if (tip && !again && cfg.instruction !== 'least' && at + speakTime(tip) < dur - 3) cues.push({ at: Math.round(at * 10) / 10, text: tip });
     return cues;
   };
   const rest = (dur: number, nextM?: Move) =>
@@ -271,11 +329,36 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
       } else push(m, d, 'warmup', undefined, pre);
       first = false;
     }
+  } else if (cfg.discipline === 'pilates' && !cfg.constraints?.standingOnly) {
+    // Down Dog's Pilates warms up sitting (body circles, head tilts, rotations), then on the hands and
+    // knees (puppy, cat, wrists, hips) and ends with the calves in down dog: each part opens with its base position
+    const d = Math.min(40, Math.max(20, warmBudget / 8));
+    for (const part of PILATES_WARM) {
+      if (total() >= warmBudget - 10) break;
+      const anchor = FITNESS_BY_ID[part.anchor];
+      const pool = lib.filter((m) => ok(m) && part.positions.includes(m.position) && m.intensity <= 2.2 && !PILATES_ANCHORS.has(m.id) && !SIDE_LYING.test(m.id));
+      const picks: Move[] = [];
+      for (let i = 0; i < part.n; i++) {
+        const m = pick(pool.filter((x) => !picks.includes(x)), 1.5);
+        if (m) picks.push(m);
+      }
+      if (!picks.length) continue;
+      if (anchor && ok(anchor)) push(anchor, Math.min(15, d), 'warmup', undefined, first ? `${ph('welcomeWorkout', L)} ${ph('warmup', L)}.` : undefined);
+      for (const m of picks) {
+        const pre = first && !(anchor && ok(anchor)) ? `${ph('welcomeWorkout', L)} ${ph('warmup', L)}.` : undefined;
+        if (m.bilateral) {
+          push(m, d * 0.7, 'warmup', 'right', pre);
+          push(m, d * 0.7, 'warmup', 'left', ph('repeatOther', L));
+        } else push(m, d, 'warmup', undefined, pre);
+        first = false;
+      }
+      first = false;
+    }
   } else {
     // Down Dog warms up on the feet with easy moves that keep going (marching, arm swings, squats,
     // reaches), 15–20 seconds each — no holds, no getting down to the floor
-    const dynamic = lib.filter((m) => m.position === 'standing' && m.frames.length > 1 && !m.tags?.includes('jump') && m.intensity <= 3.4 && !isStretch(m));
-    const warmPool = cfg.discipline === 'hiit' && dynamic.filter(ok).length >= 4 ? dynamic : lib.filter((m) => m.intensity <= 3.5);
+    const dynamic = lib.filter((m) => !gearOf(m) && m.position === 'standing' && m.frames.length > 1 && !m.tags?.includes('jump') && m.intensity <= 3.4 && !isStretch(m));
+    const warmPool = cfg.discipline === 'hiit' && dynamic.filter(ok).length >= 4 ? dynamic : lib.filter((m) => !gearOf(m) && m.intensity <= 3.5);
     while (total() < warmBudget - 10) {
       const m = pick(warmPool, 2.5);
       if (!m) break;
@@ -297,8 +380,6 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
     const target = 3 + cfg.level * 0.4;
     /** Down Dog shows the first exercise of a block during a short break before it starts. */
     const intro = tabata ? 40 : 15;
-    /** Break between two circuits, naming the first move of the next one. */
-    const circuitBreak = 20;
     // groups the Mix asks for: rotations alternate them, progression works them in a fixed order
     const active = cfg.mix ? MIX_GROUPS.filter((g) => cfg.mix![g] > 0) : [];
     // plan all work blocks first, so every rest can announce what comes next
@@ -306,6 +387,7 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
     let t = intro;
     let slot = 0;
     const workLib = lib.filter((m) => !isStretch(m));
+    equipPool = equip === 'none' ? [] : workLib.filter((m) => gearOf(m) === equip && ok(m));
     const pickIn = (pool: Move[], tgt: number) => pick(pool, tgt) ?? pick(workLib, tgt);
     const pickGroup = (g: MixGroup | undefined, pool: Move[], tgt: number) => {
       only = g;
@@ -358,6 +440,7 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
         const p = workLib.filter((m) => zoneOf(m) === z);
         return p.filter(ok).length >= 4 ? p : workLib;
       };
+      t = 0;
       for (let round = 1; round <= 20; round++) {
         const room = Math.floor((mainBudget - t) / (work + restS));
         if (room < 4) break;
@@ -373,7 +456,7 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
         }
         if (!set.length) break;
         for (let rep = 0; rep < reps; rep++) set.forEach((m, i) => plan.push({ m, round, first: rep === 0 && i === 0 }));
-        t += set.length * reps * (work + restS) + circuitBreak;
+        t += set.length * reps * (work + restS) + 5 + 4 * set.length;
       }
     } else {
       // rotations: a new move every interval, never repeated; each round
@@ -413,18 +496,90 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
         }
       }
     }
-    if (plan.length) rest(intro, plan[0].m);
+    /**
+     * Down Dog opens each circuit with a preview: "let's start your circuit", then every move of it
+     * shown for a few seconds in order ("first move", "second move", …).
+     */
+    const preview = (round: number) => {
+      const ms = [...new Map(plan.filter((x) => x.round === round).map((x) => [x.m.id, x.m])).values()];
+      const ords = ph('moveOrd', L).split('|');
+      segs.push({ kind: 'rest', moveId: ms[0]?.id, duration: 5, phase: 'rest', intensity: 0.25, preview: true, title: ph('startCircuit', L), cues: [{ at: 0, text: `${ph('startCircuit', L)}. ${tr(CIRCUIT_COUNT, L).replace('{n}', String(ms.length))}` }] });
+      ms.forEach((m, i) =>
+        segs.push({ kind: 'rest', moveId: m.id, duration: 4, phase: 'rest', intensity: 0.25, preview: true, title: ords[i] ?? ph('nextUp', L), cues: [{ at: 0, text: `${ords[i] ?? ph('nextUp', L)}: ${name(m)}` }] }),
+      );
+    };
+    if (plan.length) {
+      if (st === 'cycles') preview(plan[0].round);
+      else rest(intro, plan[0].m);
+    }
+    const lastRound = Math.max(...plan.map((x) => x.round));
     plan.forEach((p, k) => {
-      push(p.m, work, `round${p.round}`, undefined, p.first && (tabata || st === 'cycles') ? `${ph('round', L)} ${p.round}. ${ph('go', L)}` : ph('go', L));
+      const go = p.first && (tabata || st === 'cycles') ? `${ph('round', L)} ${p.round}. ${ph('go', L)}` : ph('go', L);
+      const lead = p.first && p.round > plan[0].round && cfg.instruction !== 'least' ? `${tr(p.round === lastRound ? LAST_ROUND : ROUND_LINES[p.round % ROUND_LINES.length], L)} ` : '';
+      push(p.m, work, `round${p.round}`, undefined, `${lead}${go}`);
       const nx = plan[k + 1];
       if (st === undefined) rest(restS, nx?.m);
       // a tabata block or a circuit ends with a longer break; the last rest before the cool-down is dropped
-      else if (nx) rest(nx.round !== p.round && (tabata || st === 'cycles') ? (tabata ? intro : circuitBreak) : restS, nx.m);
+      else if (nx && nx.round !== p.round && st === 'cycles') preview(nx.round);
+      else if (nx) rest(nx.round !== p.round && tabata ? intro : restS, nx.m);
     });
   } else {
     const target = 2.2 + cfg.level * 0.4;
+    const holdOf = (m: Move) => breath * (m.frames.length > 1 ? 10 : 6) * (1 + (cfg.level - 1) * 0.08) * HOLD_STEP[cfg.holdStep ?? 2];
+    if (cfg.discipline === 'pilates' && !cfg.constraints?.standingOnly) {
+      // Down Dog's Pilates works one position at a time — sitting, hands and knees, on the back, on the
+      // belly, on the side, plank — each block opening with its base position. The side-lying series is
+      // done whole on one side, then whole on the other.
+      const wsum = PILATES_BLOCKS.reduce((a, b) => a + b.share, 0);
+      for (const blk of PILATES_BLOCKS) {
+        // short practices: as many blocks as fit, in order
+        const left = mainBudget - (total() - mainStart);
+        if (left < 40) break;
+        const budget = Math.min((mainBudget * blk.share) / wsum, left);
+        const pool = lib.filter(
+          (m) => ok(m) && !isStretch(m) && !PILATES_ANCHORS.has(m.id) && (blk.side ? SIDE_LYING.test(m.id) : blk.positions.includes(m.position) && !SIDE_LYING.test(m.id)),
+        );
+        if (pool.length < 2) continue;
+        const picks: Move[] = [];
+        let t = 0;
+        // (the side series runs twice: its time per side is half the block)
+        const room = blk.side ? budget / 2 : budget;
+        while (t < room * 0.85 && picks.length < 12) {
+          const fresh = pool.filter((x) => !picks.includes(x) && !used.has(x.id));
+          const m = pick(fresh.length ? fresh : pool.filter((x) => !picks.includes(x)), target);
+          if (!m) break;
+          const d = holdOf(m) * (m.bilateral && !blk.side ? 2 : 1);
+          if (picks.length && t + d > room * 1.15) break;
+          if (!picks.length && d * (blk.side ? 2 : 1) > left * 1.1) break;
+          picks.push(m);
+          t += d;
+        }
+        if (!picks.length) continue;
+        const anchor = FITNESS_BY_ID[blk.anchor];
+        const opening = (side?: 'right' | 'left', pre?: string) => {
+          if (anchor && ok(anchor)) push(anchor, Math.max(10, breath * 2), 'main', side, pre);
+        };
+        if (blk.side) {
+          for (const side of ['right', 'left'] as const) {
+            opening(side, side === 'left' ? ph('repeatOther', L) : undefined);
+            for (const m of picks) push(m, holdOf(m), 'main', m.bilateral ? side : undefined);
+          }
+        } else {
+          opening();
+          for (const m of picks) {
+            if (m.bilateral) {
+              push(m, holdOf(m), 'main', 'right');
+              push(m, holdOf(m), 'main', 'left', ph('repeatOther', L));
+            } else push(m, holdOf(m), 'main');
+          }
+        }
+      }
+    }
+    // (whatever time is left after the Pilates blocks stays in the last block's position)
+    const lastPos = cfg.discipline === 'pilates' ? (segs[segs.length - 1]?.moveId ? FITNESS_BY_ID[segs[segs.length - 1].moveId!]?.position : undefined) : undefined;
+    const filler = lastPos ? lib.filter((m) => m.position === lastPos && !SIDE_LYING.test(m.id) && !isStretch(m) && !PILATES_ANCHORS.has(m.id)) : [];
     while (total() - mainStart < mainBudget - 30) {
-      const m = pick(lib, target);
+      const m = pick(filler.filter(ok).length >= 2 ? filler : lib, target);
       if (!m) break;
       const d = breath * (m.frames.length > 1 ? 10 : 6) * (1 + (cfg.level - 1) * 0.08) * HOLD_STEP[cfg.holdStep ?? 2];
       if (m.bilateral) {
@@ -434,12 +589,20 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
     }
   }
 
+  equipPool = [];
   // cool-down stretches (borrowed from yoga); with a structure they also fill whatever time the main block left
   const coolStart = total();
   const coolOff = cfg.cooldownMin !== undefined ? cfg.cooldownMin === 0 : cfg.cooldownStep !== undefined ? cfg.cooldownStep === 0 : cfg.cooldown === "none";
   const coolTarget = st && (!coolOff || stretchOnly || fusion) ? Math.max(coolBudget, T - coolStart) : coolBudget;
   const longList = stretchOnly || coolTarget > 400;
   let stretches = yogaMoves(r.shuffle(cfg.constraints?.standingOnly ? STANDING_STRETCHES : longList ? LONG_STRETCHES : STRETCHES));
+  // Pilates stays on the mat to the end: the floor stretches go from the hands and knees down to the
+  // back (one-sided ones first, as a series per side below), never back up to stand
+  if (cfg.discipline === 'pilates' && !cfg.constraints?.standingOnly) {
+    const floor = stretches.filter((m) => m.position !== 'standing');
+    if (floor.length >= 3) stretches = floor;
+    stretches.sort((a, b) => (LEVEL_RANK[a.position] ?? 0) - (LEVEL_RANK[b.position] ?? 0) || Number(!!b.bilateral) - Number(!!a.bilateral));
+  }
   // Down Dog's yoga (the fusion's second half, the post-workout stretch) goes from the feet to the
   // floor and never gets back up, each pose once, taken in turn from every level so it always reaches the mat
   const flow = (fusion || stretchOnly) && !cfg.constraints?.standingOnly;
@@ -485,6 +648,37 @@ export function generateFitness(cfg: FitnessConfig, seed: number): Session {
       push(m, h, 'cooldown', 'right', pre);
       push(m, h, 'cooldown', 'left');
     } else push(m, h, 'cooldown', undefined, pre);
+  }
+
+  // Down Dog's Pilates cool-down takes the one-sided stretches as a series: all of them on the right,
+  // then all of them on the left (pigeon, lizard, half frog… then the same on the other leg)
+  // (Down Dog's post-workout stretch does the same, in chains of up to four poses)
+  if (cfg.discipline === 'pilates' || stretchOnly) {
+    const cs = segs.findIndex((x) => x.phase === 'cooldown');
+    if (cs >= 0) {
+      const cool = segs.splice(cs);
+      const pairs: Segment[][] = [];
+      for (let i = 0; i < cool.length; i++) {
+        const a = cool[i], b = cool[i + 1];
+        if (a.side === 'right' && b?.side === 'left' && b.moveId === a.moveId) pairs.push([a, b]), i++;
+        else pairs.push([a]);
+      }
+      const posOf = (g: Segment[]) => (g[0].moveId ? YOGA_BY_ID[g[0].moveId]?.position ?? FITNESS_BY_ID[g[0].moveId]?.position : undefined);
+      const out: Segment[] = [];
+      for (let i = 0; i < pairs.length; ) {
+        let j = i;
+        while (j < pairs.length && pairs[j].length === 2 && posOf(pairs[j]) === posOf(pairs[i]) && (!stretchOnly || j - i < 4)) j++;
+        if (j - i >= 2) {
+          const run = pairs.slice(i, j);
+          const lefts = run.map((g) => g[1]);
+          for (const l of lefts) l.cues = l.cues.map((c) => ({ ...c, text: c.text.replace(`${ph('repeatOther', L)} `, '') }));
+          lefts[0].cues[0] = { ...lefts[0].cues[0], text: `${ph('repeatOther', L)} ${lefts[0].cues[0].text}` };
+          out.push(...run.map((g) => g[0]), ...lefts);
+          i = j;
+        } else out.push(...pairs[i++]);
+      }
+      segs.push(...out);
+    }
   }
 
   // fit exactly to T by scaling non-rest segments

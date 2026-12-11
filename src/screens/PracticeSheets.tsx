@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Icon, MoveThumb, Sheet } from '../components/kit';
 import { moveName } from '../engine/cues';
 import { HIIT, PILATES } from '../engine/library/fitness';
-import { disciplineOf, isYogaPractice, MAX_BOOSTS, PILATES_BOOSTS, YOGA_BOOSTS, yogaModeOf, yogaStyleOf, type PracticeType } from '../engine/practice';
+import { boostsFor, CHAIR_BOOSTS, disciplineOf, isYogaPractice, MAX_BOOSTS, PILATES_BOOSTS, YOGA_BOOSTS, yogaModeOf, yogaStyleOf, type PracticeType } from '../engine/practice';
 import type { Level } from '../engine/types';
 import { yogaPool } from '../engine/yoga';
 import { MED_THEMES, type MedThemeChoice } from '../engine/themes';
@@ -43,9 +43,13 @@ export function BoostSheet({ onClose }: { onClose: () => void }) {
   const type = useStore(currentType);
   const yoga = isYogaPractice(type);
   const stored = useStore((s) => (yoga ? s.practice.boostsYoga : s.practice.boostsPilates) ?? []);
-  const [sel, setSel] = useState<string[]>(stored);
-  const groups: { title: string; icon: 'arm' | 'leaf'; ids: string[] }[] = yoga
-    ? [{ title: t('strengthG'), icon: 'arm', ids: Object.keys(YOGA_BOOSTS.strength) }, { title: t('stretchG'), icon: 'leaf', ids: Object.keys(YOGA_BOOSTS.stretch) }]
+  const [sel, setSel] = useState<string[]>(boostsFor(stored, type));
+  const groups: { title: string; icon: 'arm' | 'leaf' | 'user'; ids: string[] }[] = yoga
+    ? [
+        ...(type === 'chairYoga' ? [{ title: t('adaptationsG'), icon: 'user' as const, ids: [...CHAIR_BOOSTS] }] : []),
+        { title: t('strengthG'), icon: 'arm', ids: Object.keys(YOGA_BOOSTS.strength) },
+        { title: t('stretchG'), icon: 'leaf', ids: Object.keys(YOGA_BOOSTS.stretch) },
+      ]
     : [{ title: t('strengthG'), icon: 'arm', ids: Object.keys(PILATES_BOOSTS) }];
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id].slice(-MAX_BOOSTS)));
   const save = () => {

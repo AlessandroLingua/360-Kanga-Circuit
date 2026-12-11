@@ -4,7 +4,7 @@ import { rows } from '../components/Preview';
 import { fmt } from '../components/ui';
 import { levelOk } from '../engine/fitness';
 import { HIIT, PILATES } from '../engine/library/fitness';
-import { disciplineOf, isPracticeType, PRACTICE_THUMB } from '../engine/practice';
+import { disciplineOf, isPracticeType, practiceOfEntry, PRACTICE_THUMB } from '../engine/practice';
 import type { Session } from '../engine/types';
 import { yogaPool, type YogaConfig } from '../engine/yoga';
 import { fill, useLang, useT } from '../i18n';
@@ -15,8 +15,10 @@ import { useStore, type AppState } from '../store/store';
 import { secondSelector } from './Practice';
 import { yogaPoolOf } from './PracticeSheets';
 import { currentType } from './practiceSession';
+import { presetState, snapMinutes, type PresetSnap } from '../store/presets';
+import { useSettingsRows } from './Presets';
 
-const INSTR = { full: 'instrFull', default: 'instrStd', defaultSilence: 'instrLess', least: 'instrLeast' } as const;
+const INSTR = { full: 'instrFullExpl', default: 'instrLess', defaultSilence: 'instrLess', least: 'instrFew' } as const;
 
 /** How many moves the generator could choose from, for the "we picked n out of m" page. */
 function poolOf(s: AppState, session: Session) {
@@ -48,27 +50,40 @@ export function PracticeIntro({ session, onBack, onStart }: { session: Session; 
   const cat = isPracticeType(session.variant) ? disciplineOf(session.variant) : session.discipline;
   const title = isPracticeType(session.variant) ? pickRow(PRACTICE_LABEL[session.variant].name, lang) : variantLabel(session.discipline, session.variant, lang);
 
-  // the settings rows, as on the practice settings sheet
+  // a practice started from a preset or the history was built from its own settings, not the home ones
+  const snap = session.snap as PresetSnap | undefined;
+  const cfg = snap ?? state;
+  const type = isPracticeType(session.variant) ? session.variant : null;
+  const merged: AppState = { ...(type && snap ? presetState(state, { type, snap }, minutes) : state), ...(session.audio ? { audio: { ...state.audio, ...(snap?.audio ?? {}), ...session.audio } } : {}) };
+  const yc = (session.config ?? {}) as Partial<Pick<YogaConfig, 'level' | 'pace'>>;
+  // Down Dog's first page: the settings in the sheet's order, with what changed since the last practice lit up
+  const rowsNow = useSettingsRows(type ?? 'vinyasa', merged, { minutes, model: !session.audioOnly, level: session.discipline === 'yoga' ? yc.level : undefined });
+  const last = state.history.find((h) => h.snap && h.id !== session.id);
+  const lastType = last ? practiceOfEntry(last.discipline, last.variant) : type ?? 'vinyasa';
+  const lastPreset = last?.snap ? { type: lastType, snap: last.snap } : null;
+  const rowsLast = useSettingsRows(lastType, lastPreset ? presetState(state, lastPreset, snapMinutes(lastPreset)) : merged, { minutes: lastPreset ? snapMinutes(lastPreset) : minutes, model: true });
+  const changed = new Set(lastPreset ? rowsNow.filter(([k, v]) => !rowsLast.some(([k2, v2]) => k2 === k && v2 === v)).map(([k]) => k) : []);
+
+  // older sessions (downloads, practices outside the catalog): the plain summary
   const info: [string, string][] = [[t('practiceType'), title], [t('duration'), fill(t('nMinutes'), { n: minutes })]];
   if (fromHome) {
     const second = secondSelector(state, t, lang);
     info.push([second.label, second.value]);
   }
-  info.push([t('music'), t(`g_${state.audio.genre}`)]);
+  info.push([t('music'), t(`g_${session.audio?.genre ?? state.audio.genre}`)]);
   if (cat === 'yoga' && session.discipline === 'yoga') {
-    // level and pace as generated: some practices clamp them (e.g. postnatal, chair, somatic)
-    const yc = (session.config ?? {}) as Partial<Pick<YogaConfig, 'level' | 'pace'>>;
-    info.push([t('explanation'), t(INSTR[state.yoga.instruction])], [t('level'), t(`level${yc.level ?? state.yoga.level}`)], [t('pace'), t(`pace${yc.pace ?? state.yoga.pace}`)]);
+    info.push([t('explanation'), t(cfg.yoga.instruction === 'full' ? 'instrComplete' : 'instrDirect')], [t('level'), t(`level${yc.level ?? cfg.yoga.level}`)], [t('pace'), t(`pace${yc.pace ?? cfg.yoga.pace}`)]);
   } else if (session.discipline === 'pilates') {
-    info.push([t('explanation'), t(INSTR[state.pilates.instruction])], [t('level'), t(`level${state.pilates.level}`)]);
+    info.push([t('explanation'), t(cfg.pilates.instruction === 'full' ? 'instrComplete' : 'instrDirect')], [t('level'), t(`level${cfg.pilates.level}`)]);
   } else if (session.discipline === 'hiit') {
-    info.push([t('explanation'), t(INSTR[state.hiit.instruction])]);
-    const r = state.hiit.regions;
-    if (r) info.push([t('upperBody'), fill(t('levelN'), { n: r.upper + 1 })], [t('lowerBody'), fill(t('levelN'), { n: r.lower + 1 })], [t('coreBody'), fill(t('levelN'), { n: r.core + 1 })]);
-    else info.push([t('level'), t(`level${state.hiit.level}`)]);
-    info.push([t('intervals'), `${state.hiit.workSec} ${t('seconds')}`], [t('rest'), `${state.hiit.restSec} ${t('seconds')}`]);
+    info.push([t('explanation'), t(INSTR[cfg.hiit.instruction])]);
+    const r = cfg.hiit.regions;
+    if (r) info.push([t('upperBody'), fill(t('levelN'), { n: r.upper })], [t('lowerBody'), fill(t('levelN'), { n: r.lower })], [t('coreBody'), fill(t('levelN'), { n: r.core })]);
+    else info.push([t('level'), t(`level${cfg.hiit.level}`)]);
+    info.push([t('intervals'), `${cfg.hiit.workSec} ${t('seconds')}`], [t('rest'), `${cfg.hiit.restSec} ${t('seconds')}`]);
   }
   if (!session.audioOnly && session.discipline !== 'meditation') info.push([t('figureModel'), t(state.figure === 'male' ? 'male' : 'female')]);
+  const table = type ? rowsNow : info;
 
   const go = (p: number) => pager.current?.scrollTo({ left: p * pager.current.clientWidth, behavior: 'smooth' });
 
@@ -79,17 +94,27 @@ export function PracticeIntro({ session, onBack, onStart }: { session: Session; 
         <div className="intro-mark" aria-hidden>
           {isPracticeType(session.variant) ? <MoveThumb moveId={PRACTICE_THUMB[session.variant]} className="intro-thumb" /> : <img src="./icon.svg" alt="" width={56} height={56} />}
         </div>
-        <h1>{t('yourPractice')}</h1>
-        <p>{moves > 0 && `${fill(t(session.discipline === 'yoga' ? 'nPoses' : 'nExercises'), { n: moves })} · `}{fill(t('nMinutes'), { n: minutes })}</p>
+        {page === 0 && type ? (
+          <>
+            <h1>{t('settings')}</h1>
+            <p>{changed.size > 0 ? (changed.size === 1 ? t('oneChanged') : fill(t('nChanged'), { n: changed.size })) : '\u00a0'}</p>
+          </>
+        ) : (
+          <>
+            <h1>{t('yourPractice')}</h1>
+            <p>{moves > 0 && `${fill(t(session.discipline === 'yoga' ? 'nPoses' : 'nExercises'), { n: moves })} · `}{fill(t('nMinutes'), { n: minutes })}</p>
+          </>
+        )}
       </header>
 
       <div className="intro-pager" ref={pager} onScroll={(e) => setPage(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
         <section className="intro-page">
           <dl className="intro-table">
-            {info.map(([k, v]) => (
-              <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+            {table.map(([k, v]) => (
+              <div key={k} className={changed.has(k) ? 'changed' : undefined}><dt>{k}</dt><dd>{v}</dd></div>
             ))}
           </dl>
+          {type && pool > 0 && <p className="intro-fresh">{fill(t(session.discipline === 'yoga' ? 'freshPoses' : 'freshExercises'), { m: Math.max(pool, moves) })}</p>}
         </section>
         <section className="intro-page">
           {pool > 0 && (

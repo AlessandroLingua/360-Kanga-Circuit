@@ -1,5 +1,6 @@
 import { ph, tr, hasLang } from './phrases';
 import type { Cue, InstructionLevel, L10n, Lang, Move } from './types';
+import { AGAIN, breathFor, FOCUS_LINES, lcFirst, MOVING_LINES, POSITION_LINES, RELEASE_LINES, rotate } from './coach';
 
 /** Refinements for a hold, between the setup and the release (the Italian lines are recorded already). */
 const HOLD_LINES: L10n[] = [
@@ -10,7 +11,6 @@ const HOLD_LINES: L10n[] = [
   { en: 'Notice the tiny pause at the end of each exhale.', it: 'Nota la piccola pausa alla fine di ogni espirazione.', es: 'Observa la pequeña pausa al final de cada exhalación.', fr: 'Remarque la petite pause à la fin de chaque expiration.', de: 'Bemerke die kleine Pause am Ende jedes Ausatmens.', pt: 'Note a pequena pausa no fim de cada expiração.' },
   { en: 'Let it be easy.', it: 'Lascia che sia facile.', es: 'Deja que sea fácil.', fr: 'Laisse-le être facile.', de: 'Lass es leicht sein.', pt: 'Deixe ser fácil.' },
 ];
-const MOVE_WITH_BREATH: L10n = { en: 'Move with the breath.', it: 'Muoviti con il respiro.', es: 'Muévete con la respiración.', fr: 'Bouge avec le souffle.', de: 'Bewege dich mit dem Atem.', pt: 'Mova-se com a respiração.' };
 
 export interface CueOpts {
   lang: Lang;
@@ -36,33 +36,62 @@ function place(cues: Cue[], text: string, at: number, end: number) {
   return at + speakTime(text);
 }
 
+/** What the teacher has said so far in the class: how often each pose came, and the side of the last one. */
+export interface CueCtx {
+  seen: Map<string, number>;
+  prevSide?: 'right' | 'left';
+  /** Side each pose was last done on. */
+  lastSide?: Map<string, 'right' | 'left' | undefined>;
+}
+
 /**
  * Build spoken/subtitle cues for one held or repeated move.
  *
  * Down Dog's teacher talks most of the time (about 70% of a class, short lines with ~1.5 s
- * between them): the pose name, then how to set it up, then the breath, then small refinements.
- * Standard instruction does the same with lines that are recorded already: name and short cue,
- * the full setup, the breath for a moving pose, then steady breath and softening prompts for a hold.
+ * between them): the pose name, then how to set it up, then refinements for that pose. A flow step
+ * is led by the breath ("Exhale, forward fold"); a pose is explained only the first time it comes
+ * (the second side or a return just names it, "Again, …"); moving poses get prompts about the
+ * movement instead of counted breaths; holds get lines about what the pose works (coach.ts).
  * `pre` ("Now the other side.") opens the first line.
  */
-export function moveCues(m: Move, duration: number, o: CueOpts, side?: 'right' | 'left', isFlowStep = false, pre?: string): Cue[] {
+export function moveCues(m: Move, duration: number, o: CueOpts, side?: 'right' | 'left', isFlowStep = false, pre?: string, ctx?: CueCtx): Cue[] {
   const name = moveName(m, o);
+  const ownName = o.sanskrit && m.sanskrit ? name : lcFirst(name, o.lang);
   const sideTxt = side ? `, ${ph(side === 'right' ? 'rightSide' : 'leftSide', o.lang)}` : '';
   const cues: Cue[] = [];
   const level = o.instruction;
   const lead = pre ? `${pre} ` : '';
+  const times = ctx?.seen.get(m.id) ?? 0;
+  const prevSide = ctx?.prevSide;
+  // the same pose on the other side right after the first is not a return
+  const otherSide = !!side && !!ctx?.lastSide?.has(m.id) && ctx.lastSide.get(m.id) !== side;
+  if (ctx) {
+    ctx.seen.set(m.id, times + 1);
+    ctx.prevSide = side;
+    (ctx.lastSide ??= new Map()).set(m.id, side);
+  }
+  const shortCue = hasLang(m.short, o.lang) ? tr(m.short, o.lang) : '';
 
   if (isFlowStep) {
-    // single-breath movements inside a flow: just the name
-    cues.push({ at: 0, text: `${lead}${name}${sideTxt}` });
+    // single-breath movements inside a flow: the breath leads, the side only when it changes,
+    // and a short hint the first time the pose shows up
+    const br = level === 'least' ? undefined : breathFor(m);
+    let text = br ? `${ph(br, o.lang)}, ${ownName}` : name;
+    if (side && (!ctx || side !== prevSide)) text += sideTxt;
+    if (!times && shortCue && level !== 'least' && speakTime(`${lead}${text}. ${shortCue}`) < duration - 0.5) text += `. ${shortCue}`;
+    cues.push({ at: 0, text: `${lead}${text}` });
     return cues;
   }
 
+  const moving = m.frames.length > 1;
   const fullCue = hasLang(m.cue, o.lang) ? tr(m.cue, o.lang) : ph('breatheDeep', o.lang);
-  const shortCue = hasLang(m.short, o.lang) ? tr(m.short, o.lang) : '';
+  // a return (not the second side, which `pre` announces) is named as one and not explained again
+  const again = times > 0 && !pre && !otherSide && !moving && level !== 'least' ? `${tr(AGAIN[times % AGAIN.length], o.lang)} ` : '';
+  const called = again ? `${again}${ownName}` : name;
   let open: string;
-  if (level === 'full') open = `${ph('comeInto', o.lang)} ${name}${sideTxt}. ${fullCue}`;
-  else if (level === 'least') open = `${name}${sideTxt}`;
+  if (level === 'least') open = `${name}${sideTxt}`;
+  else if (times > 0) open = `${called}${sideTxt}. ${times === 1 && !pre && !otherSide ? shortCue : ''}`.trim();
+  else if (level === 'full') open = `${ph('comeInto', o.lang)} ${name}${sideTxt}. ${fullCue}`;
   else open = `${name}${sideTxt}. ${shortCue}`.trim();
   cues.push({ at: 0, text: `${lead}${open}` });
   // defaultSilence and least: silence while holding
@@ -72,28 +101,29 @@ export function moveCues(m: Move, duration: number, o: CueOpts, side?: 'right' |
   // the last seconds belong to the change of pose (and the next pose's name)
   const end = duration - 2.5;
   let t = speakTime(cues[0].text) + GAP;
-  // standard: after the name, how to set the pose up
-  if (level === 'default' && hasLang(m.cue, o.lang) && fullCue !== shortCue) t = place(cues, fullCue, t, end) + GAP;
-  const moving = m.frames.length > 1;
+  // standard: after the name, how to set the pose up (only the first time)
+  if (level === 'default' && !times && hasLang(m.cue, o.lang) && fullCue !== shortCue) t = place(cues, fullCue, t, end) + GAP;
   const breath = Math.max(2.5, o.breathSec);
-  const inOut = `${ph('inhale', o.lang)}… ${ph('exhale', o.lang)}…`;
-  // a moving pose: breathe the first rounds with the movement
-  if (moving) for (let k = 0; k < 3; k++) t = place(cues, inOut, t, end) + breath * 2 - speakTime(inOut);
   // then a refinement every couple of breaths, a different line each time
-  const k0 = [...m.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
-  const rot = <T,>(a: T[]) => a.map((_, i) => a[(i + k0) % a.length]);
-  const pool = moving
-    ? [tr(MOVE_WITH_BREATH, o.lang), inOut, ph('keepMoving', o.lang), tr(HOLD_LINES[2], o.lang)]
-    : [ph('breatheDeep', o.lang), ...rot(HOLD_LINES).map((l) => tr(l, o.lang)), ph(m.intensity >= 3 ? 'stayHere' : 'soften', o.lang)];
+  const k0 = [...m.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) + times;
+  const focus = m.focus.flatMap((f) => FOCUS_LINES[f] ?? []);
+  const pos = POSITION_LINES[m.position];
+  const pool = (
+    moving
+      ? [...rotate(MOVING_LINES, k0), HOLD_LINES[2]]
+      : [...rotate(focus, k0), ...(pos ? [pos] : []), ...rotate(HOLD_LINES, k0)]
+  ).map((x) => tr(x, o.lang));
+  if (!moving) pool.push(ph(m.intensity >= 3 ? 'stayHere' : 'soften', o.lang));
   const hold = !moving && duration > 25;
-  const releaseAt = hold ? end - speakTime(ph('release', o.lang)) : end;
+  const release = tr(RELEASE_LINES[k0 % RELEASE_LINES.length], o.lang);
+  const releaseAt = hold ? end - speakTime(release) : end;
   // (a long hold goes round the lines again: by then the first ones are a minute away)
-  for (const line of duration > 90 ? [...pool, ...pool] : pool) {
+  for (const line of duration > 90 ? [...pool, ...pool] : [...new Set(pool)]) {
     if (t + breath * 2 >= releaseAt) break;
     const at = t + breath * 0.5;
     const next = place(cues, line, at, releaseAt);
     if (next !== at) t = next + GAP;
   }
-  if (hold) place(cues, ph('release', o.lang), Math.max(releaseAt, t), duration);
+  if (hold) place(cues, release, Math.max(releaseAt, t), duration);
   return cues;
 }

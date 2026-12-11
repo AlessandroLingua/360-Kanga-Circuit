@@ -63,6 +63,9 @@ export type MusicGenre =
   | 'pianoStrings'
   | 'acoustic'
   | 'altBeats'
+  | 'electroDance'
+  | 'upbeatDance'
+  | 'basicPop'
   | 'electronic'
   | 'hipHop'
   | 'rock'
@@ -74,6 +77,12 @@ export type MusicGenre =
 
 export type Position = 'standing' | 'kneeling' | 'seated' | 'prone' | 'supine' | 'inverted' | 'armBalance';
 export type MoveTag = 'jump' | 'knee' | 'wrist';
+
+/** HIIT equipment chosen in the settings (Down Dog's "Equipment"). */
+export type Equipment = 'none' | 'dumbbells' | 'chair' | 'bands';
+/** How an exercise's equipment is drawn: dumbbells in the hands, or a band under the feet, between the hands or above the knees. */
+export type Gear = 'dumbbells' | 'bandFeet' | 'bandHands' | 'bandKnees';
+export const gearEquipment = (g: Gear): Equipment => (g === 'dumbbells' ? 'dumbbells' : 'bands');
 
 export interface Move {
   id: string;
@@ -104,6 +113,8 @@ export interface Move {
    * picked by any other yoga practice. The 3D view draws a chair under the pelvis.
    */
   prop?: 'chair';
+  /** HIIT equipment the exercise uses, and how it is drawn (see `Gear`). */
+  gear?: Gear;
   /** Estimated MET for calorie calculations. */
   met: number;
   /** Optional HD clip (from clip manifest). */
@@ -137,6 +148,8 @@ export interface Segment {
   pattern?: number[];
   /** seconds between bells for meditation timer segments */
   bellEvery?: number;
+  /** HIIT circuit preview: the circuit's moves shown one after another before it starts. */
+  preview?: boolean;
 }
 
 export interface Session {
@@ -152,6 +165,10 @@ export interface Session {
   totalSeconds: number;
   audioOnly?: boolean;
   config: unknown;
+  /** Voice and music of the preset that started it, used instead of the normal audio settings. */
+  audio?: { teacherIdx: number; genre: MusicGenre };
+  /** Settings it was built from (a preset snapshot), kept in the journal to suggest it again. */
+  snap?: unknown;
 }
 
 export const PACE_BREATH_SECONDS: Record<Pace, number> = { 1: 6.5, 2: 5.5, 3: 4.5, 4: 3.8, 5: 3.2 };

@@ -3,7 +3,7 @@
  * three.js and the models are loaded lazily (separate chunk) the first time a figure is drawn.
  */
 import { drawFigure, type DrawTheme, type FigureModel } from './figure';
-import type { Figure } from './types';
+import type { Figure, Gear } from './types';
 
 type Mod = typeof import('./figure3d');
 let mod: Mod | null = null;
@@ -33,7 +33,7 @@ export function preloadFigure(model: FigureModel) {
   mod?.preloadFigure3D(model);
 }
 
-export function drawAnyFigure(ctx: CanvasRenderingContext2D, f: Figure, w: number, h: number, theme: DrawTheme, breath = 0, view?: { yaw?: number; orbit?: number; elev?: number; wall?: boolean; chair?: boolean; t?: number; effort?: number; heelDown?: boolean; barefoot?: boolean; grounded?: boolean; settle?: boolean; zoom?: number; shot?: number }) {
+export function drawAnyFigure(ctx: CanvasRenderingContext2D, f: Figure, w: number, h: number, theme: DrawTheme, breath = 0, view?: { yaw?: number; orbit?: number; elev?: number; wall?: boolean; chair?: boolean; gear?: Gear; t?: number; effort?: number; heelDown?: boolean; barefoot?: boolean; grounded?: boolean; settle?: boolean; zoom?: number; shot?: number }) {
   ensure();
   const model = theme.model ?? 'female';
   if (mod?.figure3DReady(model)) {

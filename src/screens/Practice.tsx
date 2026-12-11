@@ -1,23 +1,22 @@
 import { useState } from 'react';
 import { Dial, Icon, MoveThumb, Sheet, StepSlider } from '../components/kit';
-import { Field, Slider } from '../components/ui';
 import { moveName } from '../engine/cues';
 import { HIIT, PILATES } from '../engine/library/fitness';
-import { allowed, CATEGORIES, TAB_TYPES, categoryOf, disciplineOf, isYogaPractice, MIX_GROUPS, MIX_PRESETS, moveGroups, POPULAR, PRACTICE_THUMB, PRACTICE_TYPES, practiceOfEntry, surpriseOfDay, usesBoosts, usesMix, usesTheme, type PracticeCategory, type PracticeType } from '../engine/practice';
+import { allowed, CATEGORIES, TAB_TYPES, categoryOf, disciplineOf, isYogaPractice, MIX_GROUPS, MIX_PRESETS, moveGroups, POPULAR, PRACTICE_THUMB, PRACTICE_TYPES, practiceOfEntry, usesBoosts, usesMix, usesTheme, type PracticeCategory, type PracticeType, boostsFor } from '../engine/practice';
 import { newSeed } from '../engine/rng';
 import type { Session } from '../engine/types';
 import { fill, useLang, useT } from '../i18n';
 import { STYLE_LABEL, pickRow } from '../i18n/labels';
 import { BOOST_LABEL, MIX_GROUP_LABEL, MIX_LABEL, PRACTICE_LABEL, THEME_LABEL } from '../i18n/practice';
 import { challengeProgress } from '../store/challenge';
-import { getState, periodStats, setState, useStore, type AppState } from '../store/store';
+import { getState, setState, useStore, type AppState } from '../store/store';
 import type { StrKey } from '../i18n/strings';
 import type { Lang } from '../engine/types';
 import { PracticeSettings, type SubSheet } from './PracticeSettings';
 import { BoostSheet, ThemeSheet } from './PracticeSheets';
-import { buildPractice, currentType, minutesOf, RANGE, selectPractice, setMinutes } from './practiceSession';
+import { buildPractice, currentType, minutesOf, rangeOf, selectPractice, setMinutes } from './practiceSession';
 
-type Sheet = null | SubSheet | 'settings' | 'goal';
+type Sheet = null | SubSheet | 'settings';
 
 
 export function Practice({ onStart, openChallenge }: { onStart: (s: Session) => void; openChallenge: () => void }) {
@@ -28,14 +27,13 @@ export function Practice({ onStart, openChallenge }: { onStart: (s: Session) => 
   const [sheet, setSheet] = useState<Sheet>(null);
   const [sub, setSub] = useState<null | SubSheet>(null);
   const minutes = minutesOf(state, type);
-  const [lo, hi] = RANGE[disciplineOf(type)];
+  const [lo, hi] = rangeOf(type);
   const ch = state.challenge.active;
   const prog = ch ? challengeProgress(ch, state.history) : null;
 
   const second = secondSelector(state, t, lang);
 
   const typeName = pickRow(PRACTICE_LABEL[type].name, lang);
-  const surprise = type === 'hiitAny' ? pickRow(PRACTICE_LABEL[surpriseOfDay()].name, lang) : '';
 
   return (
     <div className="practice">
@@ -56,11 +54,11 @@ export function Practice({ onStart, openChallenge }: { onStart: (s: Session) => 
             </strong>
           </span>
         </button>
-        <button className="pill" onClick={() => setSheet('goal')}>{t('setGoal')}</button>
+        {/* Down Dog's "Set goal" opens the Challenge page too */}
+        <button className="pill" onClick={openChallenge}>{t('setGoal')}</button>
       </header>
 
-      <Dial value={minutes} min={lo} max={hi} onChange={(v) => setMinutes(type, v)} unit={t('minutes')} />
-      {surprise && <p className="surprise">{t('today')}: {surprise}</p>}
+      <Dial value={Math.min(hi, Math.max(lo, minutes))} min={lo} max={hi} onChange={(v) => setMinutes(type, v)} unit={t('minutes')} />
 
       <div className="practice-bottom">
         <div className="selectors">
@@ -82,7 +80,6 @@ export function Practice({ onStart, openChallenge }: { onStart: (s: Session) => 
       {sheet === 'settings' && <PracticeSettings onClose={() => setSheet(null)} onStart={onStart} openSub={setSub} />}
       {(sheet === 'boost' || sub === 'boost') && <BoostSheet onClose={() => (sub ? setSub(null) : setSheet(null))} />}
       {(sheet === 'theme' || sub === 'theme') && <ThemeSheet onClose={() => (sub ? setSub(null) : setSheet(null))} />}
-      {sheet === 'goal' && <GoalSheet onClose={() => setSheet(null)} />}
       {/* type and mix open from the home screen or on top of the settings sheet */}
       {(sheet === 'type' || sub === 'type') && <TypeSheet onClose={() => (sub ? setSub(null) : setSheet(null))} />}
       {(sheet === 'mix' || sub === 'mix') && <MixSheet onClose={() => (sub ? setSub(null) : setSheet(null))} />}
@@ -97,7 +94,7 @@ export function secondSelector(state: AppState, t: (k: StrKey) => string, lang: 
   const { mixId } = state.practice;
   const cat = categoryOf(type);
   const med = state.meditation;
-  const boosts = (isYogaPractice(type) ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [];
+  const boosts = boostsFor((isYogaPractice(type) ? state.practice.boostsYoga : state.practice.boostsPilates) ?? [], type);
   const GUIDE: StrKey[] = ['guidanceLess', 'guidanceLow', 'guidanceNormal', 'guidanceHigh', 'guidanceMost'];
   return usesMix(type)
     ? { label: t('mix'), value: mixId === 'custom' ? t('custom') : pickRow(MIX_LABEL[mixId] ?? MIX_LABEL.fullBody, lang), open: 'mix' }
@@ -242,45 +239,3 @@ function MixSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ───────── goals ─────────
-function Ring({ value, max, label }: { value: number; max: number; label: string }) {
-  const p = Math.min(1, max ? value / max : 0);
-  const r = 34;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="ring">
-      <svg viewBox="0 0 80 80" width="92" height="92">
-        <circle cx="40" cy="40" r={r} className="ring-bg" />
-        <circle cx="40" cy="40" r={r} className="ring-fg" strokeDasharray={`${c * p} ${c}`} transform="rotate(-90 40 40)" />
-      </svg>
-      <div className="ring-text"><strong>{Math.round(value)}</strong><small>/{max}</small></div>
-      <div className="hint">{label}</div>
-    </div>
-  );
-}
-
-function GoalSheet({ onClose }: { onClose: () => void }) {
-  const t = useT();
-  const history = useStore((s) => s.history);
-  const goals = useStore((s) => s.goals);
-  const ps = periodStats(history);
-  const setGoal = (p: Partial<typeof goals>) => setState((s) => ({ goals: { ...s.goals, ...p } }));
-  return (
-    <Sheet title={t('goals')} onClose={onClose}>
-      <div className="rings">
-        <Ring value={ps.todayMin} max={goals.dailyMin} label={`${t('daily')} · ${t('min')}`} />
-        <Ring value={ps.weekSessions} max={goals.weeklySessions} label={`${t('weekly')} · ${t('sessionsGoal')}`} />
-        <Ring value={ps.monthMin} max={goals.monthlyMin} label={`${t('monthly')} · ${t('min')}`} />
-      </div>
-      <Field label={`${t('daily')} (${t('min')})`}>
-        <Slider value={goals.dailyMin} min={5} max={120} step={5} onChange={(v) => setGoal({ dailyMin: v })} />
-      </Field>
-      <Field label={`${t('weekly')} (${t('sessionsGoal')})`}>
-        <Slider value={goals.weeklySessions} min={1} max={14} onChange={(v) => setGoal({ weeklySessions: v })} />
-      </Field>
-      <Field label={`${t('monthly')} (${t('min')})`}>
-        <Slider value={goals.monthlyMin} min={30} max={3000} step={30} onChange={(v) => setGoal({ monthlyMin: v })} />
-      </Field>
-    </Sheet>
-  );
-}

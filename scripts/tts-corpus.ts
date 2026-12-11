@@ -15,6 +15,7 @@ import { YOGA } from '../src/engine/library/yoga.ts';
 import { PHRASE_KEYS, ph, hasLang, tr } from '../src/engine/phrases.ts';
 import { CATALOG } from '../src/engine/practice.ts';
 import { breathWords } from '../src/engine/mind.ts';
+import { coachLines } from '../src/engine/coach.ts';
 import { MED_THEMES } from '../src/engine/themes.ts';
 import type { InstructionLevel, Lang, Session } from '../src/engine/types.ts';
 import { getState, setState } from '../src/store/store.ts';
@@ -25,6 +26,8 @@ const LANGS: Lang[] = ['it', 'en', 'es', 'fr', 'de', 'pt'];
 const LANG_COL: Record<Lang, number> = { it: 0, en: 1, es: 2, fr: 3, de: 4, pt: 5 };
 const LEVELS: InstructionLevel[] = ['full', 'default', 'defaultSilence', 'least'];
 const SEEDS = 12;
+/** Cues up to this length are recorded as one clip. */
+const WHOLE = 60;
 
 const only = process.argv.find((a) => a.startsWith('--lang='))?.slice(7) as Lang | undefined;
 mkdirSync('scripts/tts', { recursive: true });
@@ -40,6 +43,7 @@ function seedAtoms(L: Lang): Set<string> {
   }
   for (const k of PHRASE_KEYS) add(ph(k, L));
   for (const w of breathWords(L)) add(w);
+  for (const x of coachLines(L)) add(x);
   add(STRINGS.tagline[LANG_COL[L]]);
   return s;
 }
@@ -73,7 +77,9 @@ for (const L of only ? [only] : LANGS) {
   const texts = new Set<string>();
   for (const s of sessions(L)) for (const seg of s.segments) for (const c of seg.cues) texts.add(c.text);
 
-  // unknown spans become atoms; one more pass to measure coverage
+  // short cues ("Exhale, forward fold", "Back to: squats") are recorded whole, so they sound
+  // like one sentence instead of clips joined together; unknown spans of longer ones become atoms
+  for (const t of texts) if (t.length <= WHOLE) atoms.add(t.trim());
   let idx = new AtomIndex(atoms);
   for (const t of texts) for (const p of idx.segment(t)) if (!p.known) atoms.add(p.text);
   idx = new AtomIndex(atoms);

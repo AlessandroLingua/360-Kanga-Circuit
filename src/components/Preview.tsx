@@ -10,6 +10,7 @@ interface Row {
   duration: number;
   kind: Segment['kind'];
   flow: boolean;
+  preview?: boolean;
 }
 
 /** Collapse runs of quick flow steps (one breath each) into a single readable row. */
@@ -25,7 +26,13 @@ export function rows(segs: Segment[]): Row[] {
     run = [];
   };
   for (const s of segs) {
-    if (s.kind === 'move' && s.duration <= 10) run.push(s);
+    const prev = out[out.length - 1];
+    // a HIIT circuit preview ("let's start your circuit", first move, second move…) is one row
+    if (s.preview && prev?.preview && !run.length) prev.duration += s.duration;
+    else if (s.preview) {
+      flush();
+      out.push({ title: s.title, duration: s.duration, kind: s.kind, flow: false, preview: true });
+    } else if (s.kind === 'move' && s.duration <= 10) run.push(s);
     else {
       flush();
       out.push({ title: label(s), duration: s.duration, kind: s.kind, flow: false });

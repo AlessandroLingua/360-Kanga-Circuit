@@ -19,8 +19,8 @@ export function ChallengeSheet({ onClose }: { onClose: () => void }) {
 
   const today = midnight(new Date());
   const dayName = (wd: number) => {
-    const d = nextStart(wd);
-    return d.getTime() === today.getTime() ? t('today').toLowerCase() : d.toLocaleDateString(lang, { weekday: 'long' });
+    // Down Dog names the weekday even when it is today
+    return nextStart(wd).toLocaleDateString(lang, { weekday: 'long' });
   };
   const join = () => {
     const start = nextStart(startDay);

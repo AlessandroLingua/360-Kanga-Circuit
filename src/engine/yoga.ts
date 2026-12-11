@@ -1,4 +1,4 @@
-import { moveCues, moveName } from './cues';
+import { moveCues, moveName, type CueCtx } from './cues';
 import { YOGA, YOGA_BY_ID } from './library/yoga';
 import { ph, tr } from './phrases';
 import { Rng } from './rng';
@@ -48,6 +48,8 @@ export interface YogaConfig {
    * value never leaks from one practice into another; absent = the plain style.
    */
   mode?: YogaMode;
+  /** Down Dog's wake-up yoga (a vinyasa that starts lying down and wakes the body up gently). */
+  wake?: boolean;
   /**
    * Final-rest minutes of the modes that rest standing, on the chair or sitting supported (see
    * REST_DEFAULT in practiceSession), kept apart from the Savasana minutes the other practices share.
@@ -79,9 +81,13 @@ export const DEFAULT_YOGA: YogaConfig = {
 type Phase = 'centering' | 'warmup' | 'salutations' | 'standing' | 'floor' | 'cooldown';
 
 const SPLIT: Record<Exclude<YogaStyle, 'nidra'>, Record<Phase, number>> = {
-  vinyasa: { centering: 0.04, warmup: 0.12, salutations: 0.18, standing: 0.38, floor: 0.16, cooldown: 0.12 },
-  hatha: { centering: 0.05, warmup: 0.12, salutations: 0.06, standing: 0.37, floor: 0.25, cooldown: 0.15 },
-  gentle: { centering: 0.06, warmup: 0.18, salutations: 0, standing: 0.26, floor: 0.32, cooldown: 0.18 },
+  // (Down Dog's vinyasa: a few salutation rounds, then most of the class in linked standing flows)
+  vinyasa: { centering: 0.04, warmup: 0.12, salutations: 0.09, standing: 0.47, floor: 0.16, cooldown: 0.12 },
+  // (Down Dog's hatha: two slow half salutations, long standing holds linked per side, a short floor part)
+  hatha: { centering: 0.02, warmup: 0.09, salutations: 0.1, standing: 0.46, floor: 0.14, cooldown: 0.19 },
+  // (Down Dog's gentle: a long warm-up lying down and on all fours, the hatha salutation and standing
+  // chains with softer poses, then seated folds and kneeling hip openers)
+  gentle: { centering: 0.02, warmup: 0.28, salutations: 0.08, standing: 0.33, floor: 0.2, cooldown: 0.09 },
   ashtanga: { centering: 0.03, warmup: 0, salutations: 0.27, standing: 0.33, floor: 0.27, cooldown: 0.1 },
   sunSalutation: { centering: 0.05, warmup: 0.06, salutations: 0.72, standing: 0.07, floor: 0, cooldown: 0.1 },
   yin: { centering: 0.06, warmup: 0.06, salutations: 0, standing: 0, floor: 0.78, cooldown: 0.1 },
@@ -90,9 +96,12 @@ const SPLIT: Record<Exclude<YogaStyle, 'nidra'>, Record<Phase, number>> = {
 
 /** Phase split of the practice modes, replacing the style's own (0 removes a phase). */
 const MODE_SPLIT: Partial<Record<YogaMode, Record<Phase, number>>> = {
-  power: { centering: 0.03, warmup: 0.08, salutations: 0.2, standing: 0.5, floor: 0.11, cooldown: 0.08 },
+  // (Down Dog's power flow: four strong salutation rounds, each standing chain once per side with
+  // long strong holds, then seated and supine core, camel and a floor cool-down)
+  power: { centering: 0.02, warmup: 0.08, salutations: 0.16, standing: 0.52, floor: 0.11, cooldown: 0.11 },
   somatic: { centering: 0.08, warmup: 0.12, salutations: 0, standing: 0, floor: 0.68, cooldown: 0.12 },
-  standing: { centering: 0.05, warmup: 0.15, salutations: 0.1, standing: 0.55, floor: 0, cooldown: 0.15 },
+  // (Down Dog's standing stretch: no salutations, each stretch right then left, back to mountain pose between)
+  standing: { centering: 0.05, warmup: 0.15, salutations: 0, standing: 0.62, floor: 0, cooldown: 0.18 },
   chair: { centering: 0.06, warmup: 0.2, salutations: 0, standing: 0, floor: 0.6, cooldown: 0.14 },
   hot26: { centering: 0.03, warmup: 0, salutations: 0, standing: 0.5, floor: 0.47, cooldown: 0 },
 };
@@ -367,7 +376,7 @@ class Builder {
     w *= Math.pow(0.12, this.used.get(m.id) ?? 0);
     w *= Math.exp(-Math.abs(m.intensity - targetIntensity) / 1.4);
     const dynamic = m.frames.length > 1;
-    if (this.mode === 'power' && dynamic) w *= 3;
+    if (this.mode === 'power' && dynamic) w *= 1.3;
     if (this.mode === 'somatic' && dynamic && m.focus.some((f) => f === 'spineMobility' || f === 'hipOpeners' || f === 'lowerBack')) w *= 2.5;
     if (this.mode === 'postnatal' && POSTNATAL_FAVOURITES.has(m.id)) w *= 3;
     // restorative holds last minutes: favour still, supported shapes over repeated movements
@@ -415,21 +424,25 @@ class Builder {
       case 'somatic':
         return phase === 'floor' ? this.rng.int(60, 120) * paceMul : this.rng.int(40, 70) * paceMul;
       case 'power':
-        // pulses run as reps; static poses are short, strong holds
-        return b * (m.frames.length > 1 ? this.rng.int(6, 8) : this.rng.int(2, 4));
+        // pulses run as reps; static poses are strong holds; warm-up and floor poses about a minute
+        if (phase !== 'standing') return b * this.rng.int(9, 13);
+        return b * (m.frames.length > 1 ? this.rng.int(6, 8) : this.rng.int(4, 8));
       case 'standing':
+        return b * this.rng.int(6, 10);
       case 'chair':
-        return b * this.rng.int(5, 7);
+        // (Down Dog's chair yoga holds each stretch 40 to 70 seconds)
+        return b * this.rng.int(9, 15);
     }
     switch (this.style) {
       case 'yin':
         return phase === 'floor' ? this.rng.int(150, 270) * paceMul : this.rng.int(45, 75) * paceMul;
       case 'restorative':
         return phase === 'floor' ? this.rng.int(200, 360) * paceMul : this.rng.int(60, 90) * paceMul;
+      // (Down Dog holds the warm-up and floor poses of hatha and gentle close to a minute)
       case 'hatha':
-        return b * this.rng.int(7, 10);
+        return b * (phase === 'standing' ? this.rng.int(7, 10) : this.rng.int(10, 13));
       case 'gentle':
-        return b * this.rng.int(5, 7);
+        return b * (phase === 'standing' ? this.rng.int(6, 8) : this.rng.int(11, 15));
       case 'sunSalutation':
         return b * this.rng.int(3, 4);
       default:
@@ -447,10 +460,16 @@ class Builder {
       // a held pose straight after one that ended on the left starts on the left: the same leg stays
       // forward from one pose into the next (lunge → half splits), as a teacher links them
       const last = this.drafts[this.drafts.length - 1];
-      const [first, second] = last?.move.bilateral && last.side === 'left' ? (['left', 'right'] as const) : (['right', 'left'] as const);
+      const [first, second] = last?.move.bilateral && last.side === 'left' && this.mode !== 'standing' ? (['left', 'right'] as const) : (['right', 'left'] as const);
       this.add(m, d, phase, { ...o, side: first });
       this.add(m, d, phase, { side: second, pre: ph('repeatOther', this.cfg.lang), cap: o.cap });
     } else this.add(m, d, phase, o);
+  }
+  /** Standing stretch: back to mountain pose for a breath or two between stretches, as Down Dog does. */
+  mountainBetween(phase: Phase) {
+    if (this.mode !== 'standing') return;
+    const last = this.drafts[this.drafts.length - 1]?.move;
+    if (last && last.id !== 'tadasana') this.add('tadasana', this.breath * 1.5, phase, { flex: false });
   }
   flowStep(id: string, phase: Phase, breaths = 1, side?: 'right' | 'left') {
     const m = YOGA_BY_ID[id];
@@ -472,14 +491,107 @@ class Builder {
     const lvl = this.cfg.level;
     // Down Dog's hatha builds strength through long holds, not through chaturangas
     const easy = this.style === 'gentle' || this.style === 'hatha' || lvl === 1 || this.cfg.dislikes.includes('chaturanga');
+    // as on Down Dog, the whole plank → chaturanga → up dog transition is one step called "Vinyasa"
+    const vin = YOGA_BY_ID.yx_vinyasa;
+    if (!easy && vin && this.allowedFlow(vin) && !this.cfg.dislikes.includes(vin.id)) {
+      this.flowStep(vin.id, phase, 2);
+      this.flowStep('downDog', phase, 2);
+      return;
+    }
     this.flowStep('plank', phase);
     if (!easy) this.flowStep('chaturanga', phase);
     this.flowStep(easy || this.cfg.dislikes.includes('upDog') ? 'cobra' : 'upDog', phase);
     this.flowStep('downDog', phase, 2);
   }
-  sunSalutation(phase: Phase, variant: SalVariant) {
+  sunSalutation(phase: Phase, variant: SalVariant, round = 0) {
     const s = (id: string, br = 1, side?: 'right' | 'left') => this.flowStep(id, phase, br, side);
     const first = this.drafts.length;
+    if (variant === 'dd') {
+      // Down Dog's vinyasa salutation loops from down dog back to down dog: walk the feet to the hands,
+      // rise, fold, one leg back to a low lunge, down dog, vinyasa; the stepping leg alternates each
+      // round and, after the first, the rise opens into a side stretch toward that leg
+      const side = round % 2 === 0 ? 'right' : 'left';
+      const last = this.drafts[this.drafts.length - 1]?.move;
+      if (!last || last.position === 'standing') s('uttanasana');
+      else {
+        if (last.id !== 'downDog') {
+          if (last.position !== 'kneeling' && last.position !== 'inverted') s('tableTop');
+          s('downDog', 2);
+        }
+        s('yx_camminareConIPiediVersoLeMani');
+        s('uttanasana');
+      }
+      s('urdhvaHastasana');
+      if (round > 0 && YOGA_BY_ID.yx_stiramentoLateraleInPiedi) {
+        s('yx_stiramentoLateraleInPiedi', 1, side);
+        s('urdhvaHastasana');
+      }
+      s('uttanasana');
+      s('lowLunge', 1, side);
+      s('downDog');
+      this.vinyasaLink(phase);
+      if (this.drafts[first]) this.drafts[first].pre = ph('sunSal', this.cfg.lang) + '.';
+      return;
+    }
+    if (variant === 'power' || variant === 'wake') {
+      // Down Dog's power salutation: walk up to a fold with the hands behind the head, rise, sit into
+      // chair, fold, one leg back to a low lunge with cow and cat (twice from the third round) and a
+      // vinyasa back to down dog; the leg alternates each round
+      const side = round % 2 === 0 ? 'right' : 'left';
+      const last = this.drafts[this.drafts.length - 1]?.move;
+      if (last && last.position !== 'standing') {
+        if (last.id !== 'downDog') {
+          if (last.position !== 'kneeling' && last.position !== 'inverted') s('tableTop');
+          s('downDog', 2);
+        }
+        s('yx_camminareConIPiediVersoLeMani');
+      }
+      s(YOGA_BY_ID.yx_piegamentoInAvantiConLeManiDietroLaTesta ? 'yx_piegamentoInAvantiConLeManiDietroLaTesta' : 'uttanasana', 4);
+      s('urdhvaHastasana', variant === 'wake' ? 3 : 5);
+      // (wake-up: no chair; from the third round a half angel on each side to stretch the waist)
+      if (variant === 'power') s('chair', 4);
+      else if (round >= 2 && YOGA_BY_ID.yx_mezzoAngeloInPiedi) {
+        s('yx_mezzoAngeloInPiedi', 1, side);
+        s('urdhvaHastasana');
+      }
+      s('uttanasana');
+      s('lowLunge', 2, side);
+      for (let k = 0; k < (round >= 2 ? 2 : 1); k++) {
+        s('yx_muccaInAffondo', 1, side);
+        s('yx_gattoInAffondo', 1, side);
+      }
+      this.vinyasaLink(phase);
+      if (this.drafts[first]) this.drafts[first].pre = ph('sunSal', this.cfg.lang) + '.';
+      return;
+    }
+    if (variant === 'hatha') {
+      // Down Dog's hatha salutation never goes to the floor: rise with a side stretch, fold, one leg back
+      // to a low lunge with cow and cat, a held crescent lunge and back to the top; legs alternate
+      const side = round % 2 === 0 ? 'right' : 'left';
+      const last = this.drafts[this.drafts.length - 1]?.move;
+      if (last && last.position !== 'standing') {
+        if (last.id !== 'downDog') {
+          if (last.position !== 'kneeling' && last.position !== 'inverted') s('tableTop');
+          s('downDog', 3);
+        }
+        s('yx_camminareConIPiediVersoLeMani');
+        s('uttanasana', 2);
+      }
+      s('tadasana', 2);
+      s('urdhvaHastasana');
+      s('yx_stiramentoLateraleInPiedi', 2, side);
+      s('urdhvaHastasana');
+      s('uttanasana');
+      s('lowLunge', 2, side);
+      s('yx_muccaInAffondo', 2, side);
+      s('yx_gattoInAffondo', 3, side);
+      s(YOGA_BY_ID.yx_affondoCrescente && this.allowedFlow(YOGA_BY_ID.yx_affondoCrescente) ? 'yx_affondoCrescente' : 'highLunge', 5, side);
+      s('lowLunge', 1, side);
+      s('uttanasana', 2);
+      s('tadasana', 2);
+      if (this.drafts[first]) this.drafts[first].pre = ph('sunSal', this.cfg.lang) + '.';
+      return;
+    }
     if (variant === 'standing') {
       // half salutation that never leaves the feet
       for (const id of ['tadasana', 'urdhvaHastasana', 'uttanasana', 'ardhaUttanasana', 'uttanasana', 'urdhvaHastasana', 'tadasana']) s(id);
@@ -518,16 +630,16 @@ class Builder {
       this.drafts[first].pre = ph('sunSal', this.cfg.lang) + (variant === 'gentle' ? '.' : ` ${variant}.`);
     }
   }
-  sunSalDuration(variant: SalVariant) {
+  sunSalDuration(variant: SalVariant, round = 0) {
     const start = this.drafts.length;
-    this.sunSalutation('salutations', variant);
+    this.sunSalutation('salutations', variant, round);
     const d = this.drafts.slice(start).reduce((a, x) => a + x.dur, 0);
     this.drafts.length = start;
     return d;
   }
 }
 
-type SalVariant = 'A' | 'B' | 'gentle' | 'standing';
+type SalVariant = 'A' | 'B' | 'gentle' | 'standing' | 'dd' | 'hatha' | 'power' | 'wake';
 
 /** Poses that only make sense as single-breath steps inside a flow. */
 const FLOW_ONLY = new Set(['chaturanga', 'upDog', 'ardhaUttanasana', 'urdhvaHastasana', 'tadasana']);
@@ -546,10 +658,11 @@ const notCalming = (m: Move) =>
  */
 const chairNotCalming = (m: Move) => m.intensity >= 1.6 && (m.frames.length > 2 || m.focus.includes('armStrength'));
 
-function fillPhase(b: Builder, phase: Phase, budget: number, positions: Position[], minI: number, maxI: number, target: number) {
+function fillPhase(b: Builder, phase: Phase, budget: number, positions: Position[], minI: number, maxI: number, target: number, only?: (m: Move) => boolean) {
   const chair = b.mode === 'chair';
   const p = pool(b, positions, minI, maxI).filter(
     (m) =>
+      (!only || only(m)) &&
       !(phase === 'cooldown' && (notCalming(m) || (chair && chairNotCalming(m)))) && !(chair && phase === 'warmup' && m.level > 1),
   );
   // no single hold takes over a short phase: more poses instead
@@ -573,7 +686,7 @@ function fillPhase(b: Builder, phase: Phase, budget: number, positions: Position
   // chair poses all sit the same way: go from the gentlest to the deepest instead
   if (chair) picks.sort((x, y) => x.intensity - y.intensity);
   else {
-    const order = phase === 'warmup' ? WARM_ORDER : POS_ORDER;
+    const order = phase === 'warmup' ? (b.cfg.wake ? positions : WARM_ORDER) : POS_ORDER;
     picks.sort((x, y) => order.indexOf(x.position) - order.indexOf(y.position));
   }
   // practice modes with a small pool (chair, standing only, postnatal at level 1): go through the
@@ -589,8 +702,62 @@ function fillPhase(b: Builder, phase: Phase, budget: number, positions: Position
     }
   }
   // never the same pose twice in a row, not even across phases
-  for (const m of order) if (b.drafts[b.drafts.length - 1]?.move.id !== m.id) b.addHeld(m, phase, { cap });
+  if (chair) return chairChains(b, phase, order, cap);
+  for (const m of order)
+    if (b.drafts[b.drafts.length - 1]?.move.id !== m.id) {
+      b.mountainBetween(phase);
+      b.addHeld(m, phase, { cap });
+    }
 }
+
+/**
+ * Down Dog's chair yoga: poses with a side in chains of up to two, the chain on the right, a breath
+ * sitting tall, the same chain on the left; sitting tall again between groups, and a longer pause to
+ * breathe every few minutes.
+ */
+function chairChains(b: Builder, phase: Phase, order: Move[], cap: number) {
+  const seat = chairRest();
+  const sit = (d: number, flex = false) => {
+    if (b.drafts[b.drafts.length - 1]?.move.id !== seat.id) b.add(seat, d, phase, { flex });
+  };
+  // one hold per pose, the same on both sides
+  const holds = new Map<string, number>();
+  const hold = (m: Move) => {
+    if (!holds.has(m.id)) holds.set(m.id, Math.min(b.holdSeconds(m, phase), cap));
+    return holds.get(m.id)!;
+  };
+  let sincePause = 0;
+  for (let i = 0; i < order.length; ) {
+    const m = order[i];
+    if (!m.bilateral) {
+      if (m.id !== seat.id) {
+        sit(b.breath);
+        b.add(m, hold(m), phase);
+        sincePause += hold(m);
+      }
+      i++;
+    } else {
+      const chain = [m];
+      if (order[i + 1]?.bilateral && b.rng.chance(0.6)) chain.push(order[i + 1]);
+      i += chain.length;
+      sit(b.breath);
+      chain.forEach((c) => b.add(c, hold(c), phase, { side: 'right' }));
+      sit(b.breath);
+      chain.forEach((c, j) => b.add(c, hold(c), phase, { side: 'left', ...(j === 0 ? { pre: ph('repeatOther', b.cfg.lang) } : {}) }));
+      sincePause += chain.reduce((a, c) => a + 2 * hold(c), 0);
+    }
+    if (sincePause > 300 && i < order.length) {
+      sit(b.breath * 12, true);
+      sincePause = 0;
+    }
+  }
+}
+
+/** Stance families of the standing poses, to chain poses the feet can flow between. */
+type Fam = 'lunge' | 'wide' | 'other';
+const LUNGE_RE = /^(highLunge|warrior1|pyramid|yx_affondo|yx_guerriero1|yx_impulsiInAffondo)/;
+const WIDE_RE = /^(warrior2|reverseWarrior|sideAngle|triangle|halfMoon|yx_skandasana|yx_flussoNelGuerriero2|yx_guerriero2|yx_guerrieroPacifico|yx_sguardoAlleStelle|yx_angoloLaterale|yx_triangolo|yx_guerrieroInverso)/;
+const famOf = (m: Move): Fam => (LUNGE_RE.test(m.id) ? 'lunge' : WIDE_RE.test(m.id) ? 'wide' : 'other');
 
 function standingPhase(b: Builder, budget: number) {
   const st = b.style;
@@ -602,28 +769,69 @@ function standingPhase(b: Builder, budget: number) {
   let guard = 0;
   while (b.time() - start < budget * 0.9 && guard++ < 40) {
     if (flowing) {
-      // mini-flow of 2–3 poses on the right, vinyasa, same on the left, vinyasa
-      const n = b.rng.int(2, 3);
+      // Down Dog's flows: from down dog, lift a leg and step it forward to a low lunge, then a chain of
+      // poses that share a stance (the lunge family first, then opening to the wide stance, passing
+      // through star and horse) and back to the low lunge; vinyasa, the same chain on the other leg,
+      // and the whole thing once more on each side. Balances and other shapes make a shorter chain,
+      // entered by walking up to a fold.
+      const kind = b.rng.chance(0.7) ? 'lungeWide' : 'other';
+      const fresh = (f: Fam, used: Move[]) => {
+        const all = standingPool.filter((x) => x.bilateral && famOf(x) === f && !used.includes(x));
+        const f2 = all.filter((x) => !b.used.has(x.id));
+        return f2.length ? f2 : all;
+      };
       const block: Move[] = [];
-      for (let i = 0; i < n; i++) {
-        const fresh = standingPool.filter((x) => x.bilateral && !b.used.has(x.id) && !block.includes(x));
-        const m = b.pick(fresh.length ? fresh : standingPool.filter((x) => x.bilateral && !block.includes(x)), target);
-        if (m) block.push(m);
-      }
+      const take = (f: Fam, n: number) => {
+        for (let i = 0; i < n; i++) {
+          const m = b.pick(fresh(f, block), target);
+          if (m) block.push(m);
+        }
+      };
+      if (kind === 'lungeWide') {
+        take('lunge', b.rng.int(1, 2));
+        take('wide', b.rng.int(1, 2));
+        // warrior 2 opens the wide part, peaceful / reverse warrior closes it (as Down Dog chains them)
+        const rank = (m: Move) => (famOf(m) === 'lunge' ? 0 : /^(warrior2|yx_guerriero2|yx_flussoNelGuerriero2)/.test(m.id) ? 1 : /^(reverseWarrior|yx_guerrieroPacifico|yx_guerrieroInverso)/.test(m.id) ? 3 : 2);
+        block.sort((x, y) => rank(x) - rank(y));
+      } else take('other', b.rng.int(1, 2));
       if (!block.length) break;
-      const holds = block.map((m) => (power && m.frames.length > 1 ? b.breath * b.rng.int(5, 7) : b.breath * b.rng.int(power ? 2 : 3, power ? 4 : 5)));
-      // power flow runs each mini-flow twice per side: the repetition builds the strength (once when
-      // the time left would not hold two rounds)
-      const round = 2 * (holds.reduce((a, x) => a + x, 0) + b.breath * 5);
-      const rounds = power && 2 * round <= budget - (b.time() - start) ? 2 : 1;
+      // star and horse (both feet wide, no side) inside the wide part, as on Down Dog
+      const centre = kind === 'lungeWide' && block.some((m) => famOf(m) === 'wide')
+        ? ['yx_stella', 'yx_cavallo'].map((id) => YOGA_BY_ID[id]).filter((m): m is Move => !!m && b.allowed(m) && b.rng.chance(0.6))
+        : [];
+      // (power holds the peak poses for several breaths, as Down Dog does)
+      const holds = block.map((m) => (power && m.frames.length > 1 ? b.breath * b.rng.int(5, 7) : b.breath * (power ? b.rng.int(4, 8) : b.rng.int(2, 4))));
+      const sideTime = holds.reduce((a, x) => a + x, 0) + b.breath * (8 + centre.length * 4);
+      // each chain twice per side (once when the time left would not hold two rounds)
+      // (power: once per side, longer holds instead)
+      const rounds = !power && 4 * sideTime <= budget - (b.time() - start) ? 2 : 1;
       for (let r = 0; r < rounds; r++)
         for (const side of ['right', 'left'] as const) {
-          block.forEach((m, i) =>
-            b.add(m, holds[i], 'standing', {
-              side,
-              pre: side === 'left' && i === 0 ? ph('repeatOther', b.cfg.lang) : undefined,
-            }),
-          );
+          const n0 = b.drafts.length;
+          if (kind === 'lungeWide') {
+            b.flowStep('yx_caneATreGambe', 'standing', 1, side);
+            b.flowStep('lowLunge', 'standing', 1, side);
+          } else {
+            b.flowStep('yx_camminareConIPiediVersoLeMani', 'standing');
+            b.flowStep('uttanasana', 'standing');
+            b.flowStep('urdhvaHastasana', 'standing');
+          }
+          let wideSeen = false;
+          block.forEach((m, i) => {
+            b.add(m, holds[i], 'standing', { side });
+            if (famOf(m) === 'wide' && !wideSeen && centre.length) {
+              wideSeen = true;
+              // wide → star → horse → star → back to the wide pose
+              centre.forEach((c) => b.add(c, b.breath * 2, 'standing', { flex: false }));
+              if (centre.length > 1) b.add(centre[0], b.breath, 'standing', { flex: false });
+              b.add(m, b.breath * 2, 'standing', { side, flex: false });
+            }
+          });
+          if (kind === 'other') {
+            b.flowStep('uttanasana', 'standing');
+            b.flowStep('lowLunge', 'standing', 1, side);
+          } else if (famOf(block[block.length - 1]) === 'wide') b.flowStep('lowLunge', 'standing', 1, side);
+          if (b.drafts[n0] && side === 'left' && r === 0) b.drafts[n0].pre = ph('repeatOther', b.cfg.lang);
           if (b.cfg.level >= 2 || side === 'left') b.vinyasaLink('standing');
           else b.flowStep('downDog', 'standing', 2);
         }
@@ -637,10 +845,176 @@ function standingPhase(b: Builder, budget: number) {
       const cand = fresh.length ? fresh : b.mode ? standingPool.filter((x) => x !== last) : [];
       const m = b.pick(cand, b.mode === 'standing' ? 2.5 : st === 'gentle' ? 2.6 : 3.3);
       if (!m) break;
+      b.mountainBetween('standing');
       b.addHeld(m, 'standing');
-      if (st === 'hatha' && b.rng.chance(0.4)) b.flowStep('tadasana', 'standing', 2);
     }
   }
+}
+
+/**
+ * Down Dog's hatha standing part: short chains of held poses that share a stance, the whole chain on
+ * the right and then on the left, entered and left through a fold and mountain pose (no vinyasa).
+ * A lunge chain opens to the wide stance (warrior 2 first, peaceful warrior last); other chains are
+ * balances, chair shapes and wide folds, entered from mountain pose.
+ */
+function hathaStanding(b: Builder, budget: number) {
+  // gentle keeps to still holds: no pulses or lunging reps
+  const standingPool = pool(b, ['standing'], 1.5, 5).filter((m) => b.style !== 'gentle' || m.frames.length === 1);
+  const target = (b.style === 'gentle' ? 2.5 : 3) + b.cfg.level * 0.2;
+  const start = b.time();
+  let guard = 0;
+  while (b.time() - start < budget * 0.9 && guard++ < 30) {
+    const kind = b.rng.chance(0.55) ? 'lungeWide' : 'other';
+    const fresh = (f: Fam, used: Move[]) => {
+      const all = standingPool.filter((x) => x.bilateral && famOf(x) === f && !used.includes(x));
+      const f2 = all.filter((x) => !b.used.has(x.id));
+      return f2.length ? f2 : all;
+    };
+    const block: Move[] = [];
+    const take = (f: Fam, n: number) => {
+      for (let i = 0; i < n; i++) {
+        const m = b.pick(fresh(f, block), target);
+        if (m) block.push(m);
+      }
+    };
+    if (kind === 'lungeWide') {
+      take('lunge', 1);
+      take('wide', b.rng.int(1, 2));
+      const rank = (m: Move) => (famOf(m) === 'lunge' ? 0 : /^(warrior2|yx_guerriero2|yx_flussoNelGuerriero2)/.test(m.id) ? 1 : /^(reverseWarrior|yx_guerrieroPacifico|yx_guerrieroInverso)/.test(m.id) ? 3 : 2);
+      block.sort((x, y) => rank(x) - rank(y));
+    } else take('other', b.rng.int(1, 2));
+    if (!block.length) {
+      // only one-sided poses left: hold one in mountain pose
+      const solo = b.pick(standingPool.filter((x) => !x.bilateral && !b.used.has(x.id)), target);
+      if (!solo) break;
+      b.flowStep('tadasana', 'standing', 2);
+      b.addHeld(solo, 'standing');
+      continue;
+    }
+    const holds = block.map((m) => b.holdSeconds(m, 'standing'));
+    for (const side of ['right', 'left'] as const) {
+      const n0 = b.drafts.length;
+      const last = b.drafts[b.drafts.length - 1]?.move;
+      if (last?.id !== 'tadasana') b.flowStep('tadasana', 'standing', 2);
+      if (kind === 'lungeWide') {
+        b.flowStep('urdhvaHastasana', 'standing');
+        b.flowStep('uttanasana', 'standing');
+        b.flowStep('lowLunge', 'standing', 1, side);
+      }
+      block.forEach((m, i) => b.add(m, holds[i], 'standing', { side }));
+      if (kind === 'lungeWide') {
+        b.flowStep('lowLunge', 'standing', 1, side);
+        b.flowStep('uttanasana', 'standing', 2);
+        b.flowStep('urdhvaHastasana', 'standing');
+      }
+      b.flowStep('tadasana', 'standing', 2);
+      if (b.drafts[n0] && side === 'left') b.drafts[n0].pre = ph('repeatOther', b.cfg.lang);
+    }
+    // sometimes a non-bilateral pose (chair, wide fold) between the chains
+    const solo = b.pick(standingPool.filter((x) => !x.bilateral && !b.used.has(x.id)), target);
+    if (solo && b.rng.chance(0.4)) b.addHeld(solo, 'standing');
+  }
+}
+
+/** Base shape that opens each block of a floor practice, as Down Dog announces it. */
+const BLOCK_ANCHOR: Partial<Record<Position, string>> = {
+  seated: 'yx_posizioneSeduta',
+  kneeling: 'tableTop',
+  prone: 'yx_sullaPancia',
+  supine: 'yx_posizioneSupinaConGinocchiaPiegate',
+};
+
+/**
+ * Down Dog's yin and restorative practices: lying on the back, then blocks by position (seated,
+ * on all fours, kneeling hip openers, seated folds and twists, belly, back), each opened by its base
+ * shape. Poses with a side form a chain done on the right and then the same chain on the left; the
+ * poses without a side sit between the two. Restorative holds about a minute, yin two to two and a
+ * half minutes for the deep shapes (a minute for the lighter ones).
+ */
+function floorBlocks(b: Builder, budget: number) {
+  const yin = b.style === 'yin' && !b.mode;
+  const somatic = b.mode === 'somatic';
+  const paceMul = [0, 1.35, 1.15, 1, 0.85, 0.72][b.cfg.pace];
+  const hips = (m: Move) => m.focus.includes('hipOpeners') || m.focus.includes('hipFlexors') || /hanuman/i.test(m.id);
+  const upper = (m: Move) => m.focus.some((f) => f === 'neckUpperBack' || f === 'shoulders' || f === 'chestOpening' || f === 'armStrength');
+  type Block = { pos: Position[]; share: number; only?: (m: Move) => boolean };
+  const blocks: Block[] = somatic
+    ? [
+        // (Down Dog's somatic: slow movements through the same blocks, plus a short belly block)
+        { pos: ['supine'], share: 0.1 },
+        { pos: ['seated'], share: 0.11, only: upper },
+        { pos: ['kneeling'], share: 0.03, only: (m) => /child|bambino/i.test(m.id) },
+        { pos: ['kneeling'], share: 0.3, only: (m) => !hips(m) || !m.bilateral },
+        { pos: ['prone'], share: 0.03 },
+        { pos: ['kneeling', 'seated', 'prone'], share: 0.18, only: (m) => hips(m) && m.intensity >= 1.5 && m.frames.length === 1 },
+        { pos: ['seated'], share: 0.17, only: (m) => !upper(m) },
+        { pos: ['supine'], share: 0.08 },
+      ]
+    : yin
+    ? [
+        { pos: ['supine'], share: 0.08 },
+        { pos: ['seated'], share: 0.05, only: upper },
+        { pos: ['kneeling'], share: 0.14, only: (m) => !hips(m) || !m.bilateral },
+        { pos: ['kneeling', 'seated', 'prone'], share: 0.16, only: (m) => hips(m) && m.intensity >= 1.5 },
+        { pos: ['seated'], share: 0.3, only: (m) => !upper(m) },
+        { pos: ['prone'], share: 0.05 },
+        { pos: ['supine'], share: 0.22 },
+      ]
+    : [
+        { pos: ['supine'], share: 0.07 },
+        { pos: ['kneeling'], share: 0.06, only: (m) => /child|bambino|cammello/i.test(m.id) },
+        { pos: ['seated'], share: 0.17, only: upper },
+        { pos: ['kneeling'], share: 0.18, only: (m) => !hips(m) || !m.bilateral },
+        { pos: ['kneeling', 'seated', 'prone'], share: 0.18, only: (m) => hips(m) && m.intensity >= 1.5 && m.frames.length === 1 },
+        { pos: ['seated'], share: 0.18, only: (m) => !upper(m) },
+        { pos: ['supine'], share: 0.16 },
+      ];
+  const anchors = new Set(Object.values(BLOCK_ANCHOR).concat(['easySeat', 'yx_tavolo', 'yx_sulleGinocchia', 'yx_sedutaSuiTalloni']));
+  const hold = (m: Move) => {
+    const deep = yin && m.intensity >= 1.5 && m.frames.length === 1;
+    const s = deep ? b.rng.int(110, 150) : somatic ? b.rng.int(55, 90) : b.rng.int(50, 80);
+    return Math.min(Math.round(s * paceMul * HOLD_STEP[b.cfg.holdStep ?? 2]), b.maxHold(m));
+  };
+  blocks.forEach(({ pos, share, only }, bi) => {
+    const phase: Phase = bi < 2 ? 'warmup' : bi === blocks.length - 1 ? 'cooldown' : 'floor';
+    const end = b.time() + share * budget;
+    const p = pool(b, pos, 0, yin ? 3 : 2.2).filter(
+      (m) => !anchors.has(m.id) && !b.used.has(m.id) && (!only || only(m)) && !(phase === 'cooldown' && notCalming(m)),
+    );
+    const picks: { m: Move; d: number }[] = [];
+    let t = b.time();
+    while (t < end) {
+      const m = b.pick(p.filter((x) => !picks.some((k) => k.m === x)), yin ? 1.6 : 1.1);
+      if (!m) break;
+      const d = hold(m);
+      const n = m.bilateral ? 2 : 1;
+      if (t + d * n > end + 20 && picks.length) {
+        b.used.delete(m.id);
+        break;
+      }
+      picks.push({ m, d });
+      t += d * n;
+    }
+    if (!picks.length) return;
+    // a block may span several positions (the hip openers): keep each position together
+    const order = [...new Set(picks.map((k) => k.m.position))];
+    for (const ps of order) {
+      const here = picks.filter((k) => k.m.position === ps);
+      const anchor = BLOCK_ANCHOR[ps];
+      if (anchor && b.drafts[b.drafts.length - 1]?.move.position !== ps) b.add(anchor, 10, phase, { flex: false });
+      const sided = here.filter((k) => k.m.bilateral);
+      const mid = here.filter((k) => !k.m.bilateral);
+      // chains of at most four poses with a side; the poses without one go between right and left
+      const nChains = Math.max(1, Math.ceil(sided.length / 4));
+      for (let i = 0; i < nChains; i++) {
+        const chain = sided.slice(i * 4, i * 4 + 4);
+        const between = mid.filter((_, j) => j % nChains === i);
+        chain.forEach((k) => b.add(k.m, k.d, phase, { side: 'right' }));
+        between.forEach((k) => b.add(k.m, k.d, phase));
+        chain.forEach((k, j) => b.add(k.m, k.d, phase, { side: 'left', ...(j === 0 && !between.length ? { pre: ph('repeatOther', b.cfg.lang) } : {}) }));
+      }
+    }
+  });
 }
 
 function ashtangaStanding(b: Builder, budget: number) {
@@ -683,6 +1057,11 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
   split.warmup *= cfg.warmupStep !== undefined ? PHASE_STEP[cfg.warmupStep] : wm[cfg.warmup];
   split.cooldown *= cfg.cooldownStep !== undefined ? PHASE_STEP[cfg.cooldownStep] : wm[cfg.cooldown];
   if (cfg.warmupStep !== undefined ? cfg.warmupStep === 0 : cfg.warmup === "none") split.centering *= 0.5;
+  // (Down Dog's wake-up yoga gives the salutations about an eighth of the practice: four rounds in fifty minutes)
+  if (cfg.wake) {
+    split.standing -= split.salutations;
+    split.salutations *= 2;
+  }
   const sum = Object.values(split).reduce((a, x) => a + x, 0);
   const budget = (p: Phase) => (split[p] / sum) * body;
 
@@ -692,17 +1071,26 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
     : mode === 'chair' ? chairRest().id
     : mode === 'somatic' ? (YOGA_BY_ID.yx_posizioneSupinaConGinocchiaPiegate ? 'yx_posizioneSupinaConGinocchiaPiegate' : 'easySeat')
     : mode === 'prenatal' ? 'easySeat'
-    : b.style === 'sunSalutation' ? 'tadasana' : b.style === 'restorative' ? 'recliningBound' : 'easySeat';
+    : b.style === 'sunSalutation' ? 'tadasana'
+    // (Down Dog's restorative, yin, hatha and gentle all begin lying in reclined bound angle)
+    : b.style === 'restorative' || ((b.style === 'hatha' || b.style === 'gentle' || b.style === 'yin') && !mode) || mode === 'power' || cfg.wake ? 'recliningBound' : 'easySeat';
   b.add(centerPose, Math.max(20, Math.min(budget('centering'), 120)), 'centering', {
     pre: `${ph('welcome', L)} ${ph('arrive', L)}`,
     // Hot 26 opens with its standing breath in mountain pose, a fixed minute or so
     ...(mode === 'hot26' ? { flex: false, dur: Math.min(90, Math.max(30, body * 0.03)) } : {}),
   });
 
+  // Down Dog's yin, restorative and somatic: the whole practice on the floor in position blocks
+  const ddFloor = ((b.style === 'yin' || b.style === 'restorative') && !mode) || mode === 'somatic';
+  if (ddFloor) floorBlocks(b, budget('warmup') + budget('floor') + budget('cooldown'));
+
   // warm-up
-  if (budget('warmup') > 15) {
-    const soft = ['yin', 'restorative'].includes(b.style) || mode === 'somatic';
-    const pos: Position[] = mode === 'standing' ? ['standing'] : mode === 'chair' ? ALL_POS : soft ? ['seated', 'supine', 'kneeling'] : ['kneeling', 'seated', 'supine', 'standing'];
+  if (!ddFloor && budget('warmup') > 15) {
+    const soft = ['yin', 'restorative'].includes(b.style);
+    // (Down Dog's hatha and gentle warm up lying on the back, then on all fours)
+    const ddSoft = ((b.style === 'hatha' || b.style === 'gentle') && !mode) || mode === 'power';
+    // (wake-up: lying on the back, then sitting, then on all fours)
+    const pos: Position[] = mode === 'standing' ? ['standing'] : mode === 'chair' ? ALL_POS : cfg.wake ? ['supine', 'seated', 'kneeling'] : soft ? ['seated', 'supine', 'kneeling'] : ddSoft ? ['supine', 'kneeling'] : ['kneeling', 'seated', 'supine', 'standing'];
     // chair warm-up: neck, shoulders, breath; folds, twists and hip openers come later
     fillPhase(b, 'warmup', budget('warmup'), pos, mode === 'chair' ? 0 : 0.5, mode === 'chair' ? 1.4 : 2.5, 1.5);
   }
@@ -711,14 +1099,18 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
   if (budget('salutations') > 20) {
     const variants: SalVariant[] =
       mode === 'standing' ? ['standing']
+      : mode === 'power' ? ['power']
+      : cfg.wake ? ['wake']
+      : b.style === 'vinyasa' && !mode && cfg.level <= 3 ? ['dd']
+      : (b.style === 'hatha' || b.style === 'gentle') && !mode ? ['hatha']
       : b.style === 'gentle' || cfg.level === 1 ? ['gentle'] : cfg.level >= 3 ? ['A', 'A', 'B'] : ['gentle', 'A', 'A'];
     const start = b.time();
     let k = 0;
     while (true) {
       const v = b.style === 'ashtanga' ? (k < 3 ? 'A' : 'B') : variants[k % variants.length];
-      const d = b.sunSalDuration(v);
+      const d = b.sunSalDuration(v, k);
       if (b.time() - start + d > budget('salutations') * 1.1 && k > 0) break;
-      b.sunSalutation('salutations', v);
+      b.sunSalutation('salutations', v, k);
       k++;
       if (k > 12) break;
     }
@@ -728,23 +1120,38 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
   // standing
   else if (budget('standing') > 20) {
     if (b.style === 'ashtanga') ashtangaStanding(b, budget('standing'));
+    else if ((b.style === 'hatha' || b.style === 'gentle') && !mode) hathaStanding(b, budget('standing'));
     else standingPhase(b, budget('standing'));
   }
 
   // floor
-  if (mode !== 'hot26' && budget('floor') > 20) {
+  if (!ddFloor && mode !== 'hot26' && budget('floor') > 20) {
     if (b.style === 'ashtanga') ashtangaFloor(b, budget('floor'));
     else if (mode === 'chair') fillPhase(b, 'floor', budget('floor'), ALL_POS, 0, 5, 1.8);
-    else if (mode === 'somatic') fillPhase(b, 'floor', budget('floor'), ['kneeling', 'prone', 'seated', 'supine'], 0, 2.2, 1.3);
     else if (b.style === 'yin' || b.style === 'restorative')
       fillPhase(b, 'floor', budget('floor'), ['kneeling', 'prone', 'seated', 'supine'], 0, 2, 1);
-    else fillPhase(b, 'floor', budget('floor'), ['kneeling', 'prone', 'seated', 'supine', 'inverted', 'armBalance'], b.style === 'gentle' || mode === 'postnatal' ? 1 : 1.5, 5, (mode === 'power' ? 2.9 : 2.4) + cfg.level * 0.3);
+    // Down Dog's hatha floor: seated core, belly backbends, bridge; no planks or dogs
+    else if (mode === 'power') {
+      // Down Dog's power floor: seated core (boat), core on the back, then kneeling backbends (camel)
+      const fb = budget('floor');
+      const core = (m: Move) => m.focus.includes('core');
+      fillPhase(b, 'floor', fb * 0.35, ['seated'], 2, 5, 3 + cfg.level * 0.2, core);
+      fillPhase(b, 'floor', fb * 0.3, ['supine'], 1.8, 5, 2.8 + cfg.level * 0.2, core);
+      fillPhase(b, 'floor', fb * 0.35, ['kneeling', 'prone'], 2, 5, 3, (m) => m.focus.includes('backbends') || /cammello/i.test(m.id));
+    }
+    else if (b.style === 'hatha' && !mode) fillPhase(b, 'floor', budget('floor'), ['prone', 'seated', 'supine'], 1.5, 5, 2.4 + cfg.level * 0.3);
+    else if (b.style === 'gentle' && !mode)
+      // still, long-held folds and hip openers (no neck, wrist or arm work: that was the warm-up)
+      fillPhase(b, 'floor', budget('floor'), ['seated', 'kneeling', 'prone'], 1.5, 3, 2, (m) => m.frames.length === 1 && (m.focus.includes('hipOpeners') || m.focus.includes('hamstrings') || /piegamento|fold|pigeon|lizard|hanuman|rana/i.test(m.id)));
+    else fillPhase(b, 'floor', budget('floor'), ['kneeling', 'prone', 'seated', 'supine', 'inverted', 'armBalance'], b.style === 'gentle' || mode === 'postnatal' ? 1 : 1.5, 5, 2.4 + cfg.level * 0.3);
   }
 
   // cool-down
-  if (budget('cooldown') > 15) {
-    const pos: Position[] = mode === 'standing' ? ['standing'] : mode === 'chair' ? ALL_POS : ['seated', 'supine'];
-    fillPhase(b, 'cooldown', budget('cooldown'), pos, mode === 'chair' ? 0 : 0.5, mode === 'chair' ? 2.5 : 2, 1);
+  if (!ddFloor && budget('cooldown') > 15) {
+    const pos: Position[] = mode === 'standing' ? ['standing'] : mode === 'chair' ? ALL_POS : mode === 'power' ? ['seated', 'kneeling', 'supine'] : ['seated', 'supine'];
+    // (Down Dog's power cool-down: hips, hamstrings and twists, no neck or arm stretches)
+    const lower = (m: Move) => m.frames.length === 1 && !/polsi|polso/i.test(m.id) && m.focus.some((f) => f === 'hipOpeners' || f === 'hamstrings' || f === 'quads' || f === 'twists' || f === 'hipFlexors');
+    fillPhase(b, 'cooldown', budget('cooldown'), pos, mode === 'chair' ? 0 : 0.5, mode === 'chair' ? 2.5 : mode === 'power' ? 3 : 2, 1, mode === 'power' ? lower : undefined);
   }
 
   // fit to exact duration by scaling flexible holds
@@ -804,8 +1211,9 @@ export function generateYoga(cfg: YogaConfig, seed: number): Session {
 
   // finalize segments
   const opts = { lang: L, instruction: cfg.instruction, sanskrit: cfg.sanskrit, breathSec: b.breath };
+  const said = { seen: new Map<string, number>() } as CueCtx;
   const segments: Segment[] = b.drafts.map((d) => {
-    const cues = moveCues(d.move, d.dur, opts, d.side, d.flow, d.pre);
+    const cues = moveCues(d.move, d.dur, opts, d.side, d.flow, d.pre, said);
     if (mode === 'somatic' && !d.flow && d.dur > 50) {
       // long exploratory holds: a body-awareness prompt late in the hold, another early in the longest
       cues.push({ at: Math.round(d.dur * 0.78), text: tr(b.rng.pick(SOMATIC_CUES), L) });

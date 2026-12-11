@@ -99,8 +99,18 @@ export const YOGA_BOOSTS = {
     handsWristsArms: 'armStrength', chestShoulders: 'chestOpening', feetAnkles: 'balance', backbends: 'backbends', lowerBack: 'lowerBack', twists: 'twists',
   },
 } as const satisfies Record<string, Record<string, FocusArea>>;
+/** Chair yoga's own boosts (Down Dog: "no standing poses", "no leg movement"). */
+export const CHAIR_BOOSTS = ['chairNoStanding', 'chairNoLegs'] as const;
+/** Boosts that apply to a practice: the chair adaptations only count for chair yoga. */
+export const boostsFor = (list: string[], t: PracticeType) => (t === 'chairYoga' ? list : list.filter((b) => !(CHAIR_BOOSTS as readonly string[]).includes(b)));
+/** Chair poses that move the legs, left out by "no leg movement". */
+export const CHAIR_LEG_MOVES = [
+  'chairFigureFour', 'chairPigeonFold', 'chairMarch', 'chairLegExtend', 'chairKneeHug', 'chairHeelRaise', 'chairAnkleFlex',
+  'chairGoddess', 'chairTree', 'chairWarrior2', 'chairHamstring', 'chairHalfBoat', 'chairShoulderDip', 'chairCrescent',
+];
 export type YogaBoost = keyof (typeof YOGA_BOOSTS)['strength'] | keyof (typeof YOGA_BOOSTS)['stretch'];
 export const yogaBoostFocus = (b: YogaBoost): FocusArea => ({ ...YOGA_BOOSTS.strength, ...YOGA_BOOSTS.stretch })[b];
+export const isFocusBoost = (b: string): b is YogaBoost => b in YOGA_BOOSTS.strength || b in YOGA_BOOSTS.stretch;
 
 /** Pilates boosts raise one Mix group each. */
 export const PILATES_BOOSTS = { upperAbs: 'core', lowerAbs: 'core', aerobic: 'aerobic', glutes: 'glutes', innerThighs: 'legs', upperBody: 'upper', obliques: 'core', backStrength: 'upper' } as const satisfies Record<string, MixGroup>;

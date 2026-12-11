@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { HIIT_GENRES, MAT_GENRES } from '../audio/music';
 import { listTeachers, speak, type Teacher } from '../audio/voice';
 import type { InstructionLevel, MusicGenre } from '../engine/types';
 import { useLang, useT } from '../i18n';
 import { setState, useStore } from '../store/store';
 import { Field, Segmented, Select, Slider } from './ui';
 
-const GENRES: MusicGenre[] = ['ambient', 'pianoStrings', 'acoustic', 'lofi', 'altBeats', 'electronic', 'hipHop', 'rock', 'brainWaves', 'nature', 'silent', 'local'];
+const GENRES: MusicGenre[] = [...MAT_GENRES, ...HIIT_GENRES.filter((g) => !MAT_GENRES.includes(g)), 'silent', 'local'];
 
 export function AudioSettings({
   instruction,
