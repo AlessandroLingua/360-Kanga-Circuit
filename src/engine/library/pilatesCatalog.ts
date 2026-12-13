@@ -70,7 +70,7 @@ const F: Record<string, Family> = {
   halfSplit: { frames: [[75, 60, 5, 5, 5, 5, 0, -90, 65, 65]], from: ['lowLunge'], position: 'kneeling', focus: ['hamstrings', 'flexibility'], intensity: 1.8, level: 1, sided: true, cue: c('Back knee down, front leg straight, hips back over the knee; fold over the front leg.', 'Ginocchio dietro a terra, gamba davanti tesa, anche indietro sopra il ginocchio; piegati sulla gamba davanti.') },
   // lying on the back, one foot on the floor, the other ankle crossed over that knee
   figureFour: { frames: [[-90, -92, 90, 90, 90, 90, 165, 90, 135, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 52, -98]], from: ['pigeon'], position: 'supine', focus: ['hipOpeners', 'glutes'], intensity: 1.5, level: 1, sided: true, cue: c('On your back, ankle over the opposite knee, the foot flexed; let the knee open away from you.', 'Sulla schiena, caviglia sopra il ginocchio opposto, piede a martello; lascia aprire il ginocchio.') },
-  lowLunge: { from: ['lowLunge'], position: 'kneeling', focus: ['hipFlexors', 'quads'], intensity: 1.8, level: 1, sided: true, cue: c('Back knee down, hips forward to stretch the front of the hip.', 'Ginocchio dietro a terra, anche avanti per allungare l\'anca.'), tags: ['knee'] },
+  lowLunge: { frames: [[185, 185, 178, 178, 175, 175, -25, -88, 88, 2]], from: ['lowLunge'], position: 'kneeling', focus: ['hipFlexors', 'quads'], intensity: 1.8, level: 1, sided: true, cue: c('Back knee down, hips forward to stretch the front of the hip.', 'Ginocchio dietro a terra, anche avanti per allungare l\'anca.'), tags: ['knee'] },
   fold: { from: ['seatedFold'], position: 'seated', focus: ['hamstrings', 'lowerBack'], intensity: 1.5, level: 1, cue: c('Lengthen on the inhale, fold a little further on the exhale.', 'Allungati inspirando, piegati un po\' di più espirando.') },
   downDog: { from: ['downDog'], position: 'inverted', focus: ['hamstrings', 'shoulders'], intensity: 2.5, level: 1, cue: c('Hips high, heels reaching down, press the floor away.', 'Anche alte, talloni verso il basso, spingi via il pavimento.'), tags: ['wrist'] },
   // hands behind under the shoulders, knees bent over the feet, hips lifted; the elbows bend back to dip
@@ -159,7 +159,7 @@ const variations: Record<string, Family> = {
   'cerchi con i fianchi': { ...F.cat, from: ['yx_cerchiConIFianchiATavolo'], cue: YOGA_BY_ID.yx_cerchiConIFianchiATavolo.cue! },
   "stiramento dell'anca": { ...F.quadruped, frames: [[101, 94, 3, 2, 3, 2, 0, -90, 40, -70, 0, 0, 0, 15, 10]], cue: F.hipStretch.cue },
   'mezza rana': { ...F.prone, sided: true, frames: [[90, 92, 85, 85, 85, 85, 75, -80, -90, -90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 75, 58]], cue: F.hipStretch.cue },
-  'lucertola': { ...F.lowLunge, from: ['lizard'], cue: YOGA_BY_ID.lizard.cue! },
+  'lucertola': { ...F.lowLunge, frames: undefined, from: ['lizard'], cue: YOGA_BY_ID.lizard.cue! },
 };
 
 /** Names whose movement is specific: checked before every other rule. */

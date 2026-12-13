@@ -495,6 +495,67 @@ function getRenderer(): THREE.WebGLRenderer | null {
 
 const MODEL_URL = (m: RigName) => `${import.meta.env.BASE_URL}models/${m}.glb`;
 
+/**
+ * The woman's sportswear as studio teachers wear it: an off-white top and plain navy leggings
+ * (the stock suit is a blue tee with orange trims over black leggings with a white side stripe).
+ * The texture keeps its own shading; only the colours change. Its layout: the top's front and back
+ * across the upper half, the sleeves bottom right, the leggings bottom left.
+ */
+function recolorSuit(m: THREE.MeshStandardMaterial) {
+  const src = m.map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+  if (!src || !src.width || typeof document === 'undefined') return;
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return;
+  ctx.drawImage(src, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  const W = c.width;
+  const H = c.height;
+  // the sheet's background: the colour in its top left corner
+  const bg = [d[0], d[1], d[2]];
+  const TOP = [236, 232, 225];
+  const LEGS = [34, 46, 84];
+  // the leggings' side stripes run down near these columns (the left and right leg pieces)
+  const stripeNear = (x: number) => Math.abs(x - W * 0.195) < W * 0.02 || Math.abs(x - W * 0.615) < W * 0.03;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    const px = (i / 4) % W;
+    const py = Math.floor(i / 4 / W);
+    const legs = py > H * 0.43 && px < W * 0.72;
+    // the background stays as it is (the stripe's soft edges, as light, are cloth)
+    if (Math.abs(r - bg[0]) < 4 && Math.abs(g - bg[1]) < 4 && Math.abs(b - bg[2]) < 4 && !(legs && stripeNear(px))) continue;
+    const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+    if (legs) {
+      // dark cloth (and the white stripe, which goes) → navy, keeping the cloth's grain
+      const k = r > 120 ? 1 : Math.min(1.25, Math.max(0.75, lum / 51));
+      d[i] = LEGS[0] * k;
+      d[i + 1] = LEGS[1] * k;
+      d[i + 2] = LEGS[2] * k;
+    } else {
+      // blue cloth and its trims → off-white, the grain kept as a light shading
+      const k = Math.min(1.04, Math.max(0.86, 0.86 + (lum / 92) * 0.12));
+      d[i] = TOP[0] * k;
+      d[i + 1] = TOP[1] * k;
+      d[i + 2] = TOP[2] * k;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const old = m.map!;
+  const t = new THREE.CanvasTexture(c);
+  t.flipY = old.flipY;
+  t.colorSpace = old.colorSpace;
+  t.wrapS = old.wrapS;
+  t.wrapT = old.wrapT;
+  t.anisotropy = old.anisotropy;
+  m.map = t;
+  m.needsUpdate = true;
+}
+
 function load(model: RigName) {
   if (rigs.has(model) || loading.has(model) || !getRenderer()) return;
   const p = new GLTFLoader()
@@ -523,6 +584,7 @@ function load(model: RigName) {
             }
             // the man's tee and shorts are single sheets: their inside shows at the hems and sleeves
             m.side = /kanga_.*suit/i.test(m.name) ? THREE.DoubleSide : THREE.FrontSide;
+            if (/sportsuit/i.test(m.name)) recolorSuit(m);
           }
         }
       });

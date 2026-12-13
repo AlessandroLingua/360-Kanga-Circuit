@@ -34,7 +34,7 @@ const YOGA_CORE: Move[] = [
     name: n('Standing Forward Fold', 'Piegamento in avanti in piedi', 'Flexión hacia adelante de pie', 'Flexion avant debout', 'Stehende Vorbeuge', 'Flexão à frente em pé'),
     cue: c('Hinge at the hips, bend the knees as much as you need, let the head hang heavy and release the neck.', 'Piegati dalle anche, fletti le ginocchia quanto serve, lascia la testa pesante e rilassa il collo.'),
     short: c('Fold forward, head heavy.', 'Piegati in avanti, testa pesante.'),
-    focus: ['hamstrings', 'flexibility', 'lowerBack'], styles: ALL, frames: [[18, 6, -22, 4, -22, 4, 14, -14, 14, -14, 8]],
+    focus: ['hamstrings', 'flexibility', 'lowerBack'], styles: ALL, frames: [[24, 10, 24, 34, 24, 34, 8, 2, 8, 2, 12]],
   }),
   y({
     id: 'ardhaUttanasana', sanskrit: 'Ardha Uttanasana', position: 'standing', level: 1, intensity: 2,
@@ -45,7 +45,7 @@ const YOGA_CORE: Move[] = [
   }),
   y({
     id: 'plank', sanskrit: 'Phalakasana', position: 'armBalance', level: 1, intensity: 3,
-    name: n('Plank', 'Plank', 'Plancha', 'Planche', 'Brett', 'Prancha'),
+    name: n('Plank', 'Panca', 'Plancha', 'Planche', 'Brett', 'Prancha'),
     cue: c('Shoulders over the wrists, legs strong, belly drawn in, one straight line from the heels to the crown of the head.', 'Spalle sopra i polsi, gambe attive, addome richiamato, una linea dritta dai talloni alla testa.'),
     short: c('Strong straight line.', 'Linea dritta e forte.'),
     focus: ['core', 'armStrength'], styles: ['vinyasa', 'hatha', 'ashtanga', 'sunSalutation'], frames: [[114, 110, 0, 0, 0, 0, -66, -66, -66, -66]],
@@ -93,11 +93,11 @@ const YOGA_CORE: Move[] = [
     frames: [[40, 28, 40, 40, 40, 40, -140, -140, -27, -27]],
   }),
   y({
-    id: 'lowLunge', sanskrit: 'Anjaneyasana', position: 'kneeling', level: 1, intensity: 2.5, bilateral: true,
+    id: 'lowLunge', sanskrit: 'Ashwa Sanchalanasana', position: 'kneeling', level: 1, intensity: 2.5, bilateral: true,
     name: n('Low Lunge', 'Affondo basso', 'Estocada baja', 'Fente basse', 'Tiefer Ausfallschritt', 'Avanço baixo'),
-    cue: c('Front knee over the ankle, back knee down, sink the hips forward and reach the arms up to stretch the hip flexor.', 'Ginocchio anteriore sopra la caviglia, ginocchio posteriore a terra, porta i fianchi in avanti e allunga le braccia per aprire il flessore dell\'anca.'),
+    cue: c('Hands down either side of the front foot, back knee lifted and the back leg long, sink the hips and look forward.', 'Mani a terra ai lati del piede davanti, ginocchio dietro sollevato e gamba dietro lunga, lascia scendere i fianchi e guarda avanti.'),
     short: c('Sink the hips.', 'Lascia scendere i fianchi.'),
-    focus: ['hipFlexors', 'quads'], styles: ['vinyasa', 'hatha', 'gentle', 'sunSalutation'], frames: [[185, 185, 178, 178, 175, 175, -25, -88, 88, 2]],
+    focus: ['hipFlexors', 'quads'], styles: ['vinyasa', 'hatha', 'gentle', 'sunSalutation'], frames: [[125, 120, -8, -8, -8, -8, -62, -66, 85, -10]],
   }),
   y({
     id: 'highLunge', sanskrit: 'Ashta Chandrasana', position: 'standing', level: 2, intensity: 3.5, bilateral: true,
@@ -533,14 +533,14 @@ const YOGA_CORE: Move[] = [
   // ───────────── arm balances / inversions ─────────────
   y({
     id: 'forearmPlank', sanskrit: 'Makara Adho Mukha Svanasana', position: 'armBalance', level: 2, intensity: 4,
-    name: n('Forearm Plank', 'Plank sugli avambracci', 'Plancha de antebrazos', 'Planche sur avant-bras', 'Unterarmstütz', 'Prancha nos antebraços'),
+    name: n('Forearm Plank', 'Panca sugli avambracci', 'Plancha de antebrazos', 'Planche sur avant-bras', 'Unterarmstütz', 'Prancha nos antebraços'),
     cue: c('Elbows under the shoulders, press the forearms down, draw the navel in and keep the hips level.', 'Gomiti sotto le spalle, premi gli avambracci, porta l\'ombelico dentro e mantieni i fianchi in linea.'),
     short: c('Hold strong.', 'Tieni forte.'),
     focus: ['core', 'shoulders'], styles: ['vinyasa', 'hatha'], frames: [[99, 99, 0, 90, 0, 90, -80, -80, -80, -80]],
   }),
   y({
     id: 'sidePlank', sanskrit: 'Vasisthasana', position: 'armBalance', level: 3, intensity: 4, bilateral: true,
-    name: n('Side Plank', 'Plank laterale', 'Plancha lateral', 'Planche latérale', 'Seitstütz', 'Prancha lateral'),
+    name: n('Side Plank', 'Panca laterale', 'Plancha lateral', 'Planche latérale', 'Seitstütz', 'Prancha lateral'),
     cue: c('Stack the feet and hips, press the bottom hand firmly down, lift the hips and reach the top arm to the sky.', 'Impila piedi e fianchi, premi bene la mano a terra, solleva i fianchi e porta il braccio in alto verso il cielo.'),
     short: c('Lift the hips.', 'Solleva i fianchi.'),
     focus: ['core', 'armStrength', 'balance'], styles: ['vinyasa', 'hatha', 'ashtanga'], frames: [[114, 110, 180, 180, 0, 0, -66, -66, -66, -66]],
